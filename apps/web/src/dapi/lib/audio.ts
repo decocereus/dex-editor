@@ -10,7 +10,7 @@
  * longer than reading the file; anything else is encoded to Opus.
  */
 
-import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Output } from "mediabunny";
+import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Output, WavOutputFormat } from "mediabunny";
 import { getAssetFile } from "@diffusionstudio/runtime";
 import { DapiError } from "@diffusionstudio/dapi";
 
@@ -75,6 +75,29 @@ export async function audioFile(asset: Asset, start?: number, end?: number): Pro
     await conversion.execute();
     // Ogg says `application/ogg`; the models take audio by its `audio/` type.
     return new Blob([target.buffer!], { type: format.mimeType.replace(/^application\//, "audio/") });
+  } finally {
+    input.dispose();
+  }
+}
+
+/** `asset`'s whole audio as 16 kHz mono PCM, which is what the local transcriber reads. */
+export async function audioWav(asset: Asset): Promise<Uint8Array> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(await getAssetFile(asset)) });
+  try {
+    const target = new BufferTarget();
+    const conversion = await Conversion.init({
+      input,
+      output: new Output({ format: new WavOutputFormat(), target }),
+      tracks: "primary",
+      video: { discard: true },
+      audio: { codec: "pcm-s16", numberOfChannels: 1, sampleRate: 16_000 },
+      showWarnings: false,
+    });
+    if (!conversion.isValid) {
+      throw new DapiError("wrong-kind", `Could not read the audio of ${asset.id} (${conversion.discardedTracks.map((t) => t.reason).join(", ") || "no audio track"}).`);
+    }
+    await conversion.execute();
+    return new Uint8Array(target.buffer!);
   } finally {
     input.dispose();
   }

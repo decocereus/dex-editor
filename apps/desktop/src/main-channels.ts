@@ -9,7 +9,7 @@
 //
 // Tool calls from the MCP server use their own wire (DAPI_WIRE in
 // @diffusionstudio/dapi), in the other direction: main asks, the renderer answers.
-import type { LogEntry, ScreenshotResult } from "@diffusionstudio/dapi";
+import type { LogEntry, ScreenshotResult, TranscriptSegment } from "@diffusionstudio/dapi";
 import type { SourceEdit, WriteResult } from "./edit-types";
 import type { AgentId } from "./mcp-config";
 import type { EditorId, EditorInfo } from "./editors";
@@ -47,6 +47,7 @@ export const MAIN_CHANNELS = {
   FILE_WRITE_CHUNK: "file:write-chunk",
   FILE_WRITE_CLOSE: "file:write-close",
   FILE_WRITE_ABORT: "file:write-abort",
+  TRANSCRIBE: "transcribe",
   LOGS_GET: "logs:get",
   PROJECTS_PICK_FOLDER: "projects:pick-folder",
   PROJECTS_GET: "projects:get",
@@ -212,6 +213,8 @@ export type MainRequestMap = {
     request: { path: string; exclusive?: boolean };
     response: { id: string };
   };
+  // Speech to text on this machine; `wav` is 16 kHz mono PCM.
+  [MAIN_CHANNELS.TRANSCRIBE]: { request: { wav: Uint8Array }; response: TranscriptSegment[] };
   [MAIN_CHANNELS.FILE_WRITE_CHUNK]: {
     request: { id: string; data: Uint8Array; position: number };
     response: void;
