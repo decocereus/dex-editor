@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Auto-captions: the scene's audible mix, encoded and transcribed, mounted as
+ * Auto-captions: the scene's audible mix, encoded and transcribed on this machine, mounted as
  * the scene's `<captions>`. A scene has no geometry to stand in with — it is
  * the frame everything else sits in — so the wait is shown as the blue
  * shimmer around it instead of a pulse; only a failure is told in a toast.
@@ -14,8 +14,7 @@ import { Caption, getEntityTree, Library, Shimmering } from '@diffusionstudio/ru
 import { assetName } from '@diffusionstudio/assets';
 import { toast } from 'somoto';
 
-import { jobFailure, runJob } from '@/lib/jobs';
-import { uploadFile } from '@/lib/uploads';
+import { transcribeMedia } from '@/lib/transcribe';
 
 import { getDocumentEditor } from '../editor';
 import { encodeSceneAudio, hasAudio } from '../scene-audio';
@@ -53,21 +52,9 @@ export async function generateCaptions(world: World, scene: Entity, dir?: string
 	getDocumentEditor(world).deselect(scene);
 
 	try {
-		const audio = await uploadFile(await encodeSceneAudio(world, scene, dir));
-		const job = await runJob({ model: 'universal-3.5-pro', audio }, () => {});
-		if (job.status !== 'succeeded') throw new Error(jobFailure(job));
-
-		const [file] = job.assets;
-		if (!file) throw new Error('The transcription returned nothing.');
-		const response = await fetch(file.url);
-		if (!response.ok) throw new Error(`Could not download the transcript (${response.status})`);
-		const transcript = await response.json() as { words: unknown[] }[];
-		if (!transcript.some((segment) => segment.words.length > 0)) {
-			throw new Error('No speech detected. The audio does not appear to contain recognizable speech.');
-		}
-
+		const transcript = await transcribeMedia(await encodeSceneAudio(world, scene, dir));
 		const blob = new Blob([JSON.stringify(transcript)], { type: 'application/json' });
-		const asset = library.update(await library.store(blob, { name: captionsName(library) }), { job: job.id });
+		const asset = await library.store(blob, { name: captionsName(library) });
 
 		const editor = getDocumentEditor(world);
 		const existing = getEntityTree(world, scene).find((entity) => entity !== scene && entity.has(Caption));
