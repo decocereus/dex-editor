@@ -2,7 +2,7 @@
 
 Diffusion Studio exposes one set of tools, reachable two ways:
 
-- **MCP.** The running app serves an MCP server at `http://127.0.0.1:3274/mcp` (Streamable HTTP). A connected agent gets every tool in `tools/list`, with the descriptions on these pages and its input and output as JSON Schema 2020-12, and instructions that give the path of these docs in the installed app. A client that can only spawn a stdio server can bridge to the URL with a generic proxy such as `mcp-remote`.
+- **MCP.** The running app serves an MCP server at `http://127.0.0.1:3275/mcp` (Streamable HTTP). A connected agent gets every tool in `tools/list`, with the descriptions on these pages and its input and output as JSON Schema 2020-12, and instructions that give the path of these docs in the installed app. A client that can only spawn a stdio server can bridge to the URL with a generic proxy such as `mcp-remote`.
 - **CLI.** `diffusion`, the command-line client shipped with the app, wraps every tool as a command for shells, scripts and CI. `diffusion <command> --help` prints the same description and the same field help. (`dapi` also works, as an alias.)
 
 Both validate against the same schemas and return the same result, so each tool is documented once, on its own page. The catalog behind all three (server, CLI, these pages) lives in `packages/dapi`.
@@ -49,7 +49,6 @@ Every tool runs inside the app, so the app has to be running. Over MCP that is a
 | [`screenshot`](./screenshot.md) | `diffusion screenshot` | Window screenshot |
 | [`window`](./window.md) | `diffusion window` | App window |
 | [`fonts`](./fonts.md) | `diffusion fonts` | Fonts |
-| [`report`](./report.md) | `diffusion report` | Report a bug |
 
 How the surface is divided:
 
@@ -57,7 +56,7 @@ How the surface is divided:
 - **Media inspection** ([`probe`](./probe.md), [`grab`](./grab.md), [`transcribe`](./transcribe.md), [`filmstrip`](./filmstrip.md), [`waveform`](./waveform.md), [`listen`](./listen.md)): a file by path, without adding it to the project. Absolute paths and URLs work with or without an open project; library paths (`b-roll/clip.mp4`) need one.
 - **Generation.** [`generate`](./generate.md) runs a model of the Diffusion Studio API (images, video, music, speech, and tools such as upscaling) on the account's credits, or a model on this machine for free (with `estimate`, it only prices the request) — [`sam-2.1`](./segment.md) segments and tracks an object in footage, making the mask file a `<mask src>` names; poll [`job`](./job.md) until it has ended, and its files are saved into the library or a directory. The models and their fields are in [models.md](../models.md).
 - **What a declaration may name.** [`fonts`](./fonts.md).
-- **The app and the machine.** [`logs`](./logs.md), [`screenshot`](./screenshot.md), [`window`](./window.md), [`report`](./report.md).
+- **The app and the machine.** [`logs`](./logs.md), [`screenshot`](./screenshot.md), [`window`](./window.md).
 
 ## Downloading footage
 

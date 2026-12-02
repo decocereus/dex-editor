@@ -21,22 +21,17 @@ import { PurchaseSuccess } from '@/components/purchase-success';
 import { ScreenTooSmall } from '@/components/screen-too-small';
 import { UnsupportedBrowser } from '@/components/unsupported-browser';
 import { ProjectPage } from '@/pages/project';
-import { LoginPage } from '@/pages/login';
 import { AuthCallbackPage } from '@/pages/auth-callback';
 import { NotFoundPage } from '@/pages/not-found';
 import { DashboardPage } from '@/pages/dashboard';
 
+/** Holds the page until the session is known. Signing in is optional. */
 function AuthGate(props: { children: JSX.Element }) {
   const auth = useAuth();
 
   return (
     <Show when={!auth.isLoading()}>
-      <Show when={auth.isAuthenticated()}>
-        {props.children}
-      </Show>
-      <Show when={!auth.isAuthenticated()}>
-        <LoginPage />
-      </Show>
+      {props.children}
     </Show>
   );
 }

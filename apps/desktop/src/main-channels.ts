@@ -34,7 +34,6 @@ export const MAIN_CHANNELS = {
   APP_SHOW_IN_FOLDER: "app:show-in-folder",
   APP_EDITORS_LIST: "app:editors-list",
   APP_OPEN_IN_EDITOR: "app:open-in-editor",
-  ANALYTICS_CONFIGURE: "analytics:configure",
   AUTH_GET_PENDING_CALLBACK: "auth:get-pending-callback",
   CHECKOUT_GET_PENDING_CALLBACK: "checkout:get-pending-callback",
   WINDOW_IS_FULLSCREEN: "window:is-fullscreen",
@@ -189,11 +188,6 @@ export type DeepLinkChannel =
 export type MainRequestMap = {
   [MAIN_CHANNELS.APP_OPEN_EXTERNAL]: {
     request: { url: string };
-    response: void;
-  };
-  // Where main sends events and as whom: on launch and every auth change.
-  [MAIN_CHANNELS.ANALYTICS_CONFIGURE]: {
-    request: { apiUrl: string; token: string | null };
     response: void;
   };
   [MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK]: {

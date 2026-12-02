@@ -20,7 +20,6 @@ import { waveform } from "./tools/waveform";
 import { listen } from "./tools/listen";
 import { generate, job } from "./tools/generate";
 import { fonts } from "./tools/fonts";
-import { report } from "./tools/report";
 import { appWindow } from "./tools/window";
 
 /**
@@ -46,7 +45,6 @@ export const catalog = [
   screenshot,
   appWindow,
   fonts,
-  report,
 ] as const;
 
 export type AnyTool = (typeof catalog)[number];

@@ -40,7 +40,7 @@ function OAuthButton(props: OAuthButtonProps) {
  */
 const PASSWORD_ACCOUNT_EMAIL = /^[^@\s]+\+[^@\s]+@diffusion\.studio$/i;
 
-export function LoginPage() {
+export function LoginPage(props: { onSkip(): void }) {
   const auth = useAuth();
   const isFullscreen = useFullscreenState();
   const [email, setEmail] = createSignal('');
@@ -177,6 +177,10 @@ export function LoginPage() {
           </div>
 
           <DevAuthCodeInput />
+
+          <Button variant="ghost" class="w-full" onClick={() => props.onSkip()}>
+            Continue without an account
+          </Button>
 
           <span class="px-1 text-center text-xs text-muted-foreground">
             By continuing, you agree to our{' '}

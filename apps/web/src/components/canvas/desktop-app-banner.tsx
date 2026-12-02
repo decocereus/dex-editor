@@ -8,7 +8,6 @@ import { Icon } from "@/components/ui/icon";
 import { useEditorApi } from "@/dapi";
 import { createStoredSignal } from "@/lib/store";
 import { desktopAppDownloadLabel, downloadDesktopApp } from "@/lib/desktop-app";
-import { track } from "@/lib/analytics";
 import { store } from "@/init";
 import { cx } from "@/lib/cva";
 import { useLayout } from "@/context/layout";
@@ -27,11 +26,10 @@ export function DesktopAppBanner() {
   );
 
   const handleDismiss = () => {
-    track("desktop_app_banner_dismissed", { source: "canvas_banner" });
     setDismissed(true);
   };
 
-  const handleDownload = () => downloadDesktopApp("canvas_banner");
+  const handleDownload = () => downloadDesktopApp();
 
   return (
     <Show when={!dismissed() && !isDesktop}>

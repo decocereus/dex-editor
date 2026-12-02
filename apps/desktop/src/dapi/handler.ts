@@ -27,7 +27,7 @@ export type MainContext = {
 };
 
 /** The tools that need the file system, a child process or the window itself, not a renderer. */
-export type MainToolName = "logs" | "report" | "window";
+export type MainToolName = "logs" | "window";
 
 export type MainHandler<N extends MainToolName> = (args: ToolArgs<N>, ctx: MainContext) => Promise<ToolResult<N>>;
 

@@ -23,7 +23,6 @@ import { createStore, reconcile } from "solid-js/store";
 import { Separator } from "../ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "somoto";
-import { track } from "@/lib/analytics";
 import { forgetProjectBundle } from "@/lib/db";
 import {
   askAboutMissingProject,
@@ -587,7 +586,6 @@ export async function createNewProject(collectionId?: string): Promise<ProjectIn
     return null;
   }
   const project = await createProject(collectionId);
-  track("project_created");
   return project;
 }
 
@@ -635,7 +633,6 @@ export async function openProjectFromList(project: ProjectInfo): Promise<Project
 export async function trashProject(project: ProjectInfo): Promise<void> {
   await deleteProject(project.dir);
   forgetProjectBundle(project.id);
-  track("project_deleted");
 }
 
 

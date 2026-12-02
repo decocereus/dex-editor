@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/context-menu";
 import { desktopAppDownloadLabel, downloadDesktopApp } from "@/lib/desktop-app";
 import { createStoredSignal } from "@/lib/store";
-import { track } from "@/lib/analytics";
 import { store } from "@/init";
 
 /**
@@ -30,7 +29,6 @@ export function DashboardGetDesktopApp() {
   );
 
   const handleHide = () => {
-    track("desktop_app_banner_dismissed", { source: "dashboard_footer" });
     setHidden(true);
   };
 
@@ -51,7 +49,7 @@ export function DashboardGetDesktopApp() {
               </p>
             </div>
           </div>
-          <Button variant="secondary" onClick={() => downloadDesktopApp("dashboard_footer")}>
+          <Button variant="secondary" onClick={() => downloadDesktopApp()}>
             {desktopAppDownloadLabel()}
           </Button>
         </ContextMenuTrigger>

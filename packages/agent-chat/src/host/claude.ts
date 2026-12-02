@@ -35,9 +35,9 @@ const PROBE_TIMEOUT_MS = 25_000;
 
 /** What the picker shows when the CLI is there but the probe could not ask it. */
 const STATIC_MODELS = [
-  { id: "claude-fable-5-1", label: "Fable 5.1" },
-  { id: "opus", label: "Opus 5" },
-  { id: "sonnet", label: "Sonnet 5" },
+  { id: "opus", label: "Opus" },
+  { id: "claude-fable-5-2", label: "Fable 5.2" },
+  { id: "sonnet", label: "Sonnet" },
 ];
 
 /** The rows the CLI reports, as far as the picker reads them. */
@@ -114,11 +114,32 @@ const NEVER: AsyncIterable<SDKUserMessage> = {
   [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
 };
 
+/** Credentials and routing that take precedence over the user's subscription login. */
+const BILLING_VARS = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY))$/;
+
+/** What a Claude Code session leaves in its children, for an editor launched from inside one. */
+const SESSION_VARS =
+  /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_VERSION|CLAUDE_CODE_(ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|CHILD_NOTES_DIR|MESSAGING_SOCKET|MESSAGING_TOKEN|EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS))$/;
+
+/**
+ * The environment `claude` gets: the user's, less what would bill something
+ * other than the subscription `claude auth login` set up, and less the marks
+ * of a parent session.
+ */
+export function subscriptionEnv(host: HostEnv): HostEnv {
+  const env = Object.fromEntries(Object.entries(host.env).filter(([key]) => !BILLING_VARS.test(key) && !SESSION_VARS.test(key)));
+  return { ...host, env };
+}
+
 function childEnv(host: HostEnv, version: string): Record<string, string> {
   return {
-    ...host.env,
+    ...subscriptionEnv(host).env,
     CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
-    CLAUDE_AGENT_SDK_CLIENT_APP: `diffusion-studio/${version}`,
+    // A turn ends at its `result`, and nothing reads what comes after. Work
+    // left in the background would report to nobody, so subagents run inside
+    // the turn that started them.
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    CLAUDE_AGENT_SDK_CLIENT_APP: `dex-editor/${version}`,
   };
 }
 
@@ -215,7 +236,6 @@ class ClaudeSession implements HarnessSession {
       model,
       pathToClaudeCodeExecutable: this.claudePath,
       permissionMode: this.policy.mode,
-      disallowedTools: ["Agent", "Task"],
       ...(bypass ? { allowDangerouslySkipPermissions: true } : {}),
       ...(this.started ? { resume: this.sessionId } : { sessionId: this.sessionId }),
       includePartialMessages: true,
@@ -516,7 +536,7 @@ export class ClaudeHarness implements Harness {
     }
     const version = parseVersion(await runOnce(binary, ["--version"], env));
     const outdated = version && compareVersions(version, MIN_VERSION) < 0 ? `Update Claude Code (${version} is older than ${MIN_VERSION})` : undefined;
-    if ((await loggedIn(binary, env)) === false) {
+    if ((await loggedIn(binary, subscriptionEnv(env))) === false) {
       return { id: this.id, label, status: "signed-out", detail: SIGN_IN_HINT, version, models: [] };
     }
     const path = resolveClaudeExecutable(binary);

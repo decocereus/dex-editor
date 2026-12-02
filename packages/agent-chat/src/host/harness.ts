@@ -190,8 +190,10 @@ export class QuestionBox {
 /** The instructions every chat appends, with the project folder filled in. */
 export function chatInstructions(cwd: string, custom?: string): string {
   const base =
-    `You are running in Diffusion Studio's chat panel. The open project is at \`${cwd}\`. ` +
+    `You are running in Dex Editor's chat panel (a fork of Diffusion Studio). The open project is at \`${cwd}\`. ` +
     "The `diffusion` MCP tools act on it live — use `capture`/`check` to verify edits. " +
+    "Never use the `diffusion` or `dapi` command line tools: they drive a different app, and spend its credits. " +
+    "`transcribe`, `listen` and cloud `generate` are turned off here; use your other tools and MCP servers for those. " +
     "Before deleting or overwriting source media, or acting outside this folder, ask first with a question.";
   return custom ? `${base}\n\n${custom}` : base;
 }

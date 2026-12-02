@@ -20,7 +20,7 @@ const DEV_LINK_DIR = "/opt/homebrew/bin";
 // `diffusion` is what we point to first when reporting status; `dapi` rides
 // alongside it as an alias, and is also what an install from before this
 // pair existed left behind.
-const LINK_NAMES = ["diffusion", "dapi"] as const;
+const LINK_NAMES = ["dex-editor"] as const;
 
 const linkPaths = (dir: string): string[] => LINK_NAMES.map((name) => `${dir}/${name}`);
 

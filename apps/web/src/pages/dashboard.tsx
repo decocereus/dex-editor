@@ -26,6 +26,8 @@ import {
   DashboardSidebarUser,
 } from "@/components/dashboard/sidebar";
 import { Separator } from "@/components/ui/separator";
+import { useAuth } from "@/context/auth";
+import { LoginPage } from "@/pages/login";
 import { useFullscreenState } from "@/hooks/use-fullscreen-state";
 import { connectedAgents, fetchMcpStatus } from "@/lib/mcp";
 import {
@@ -62,6 +64,9 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "help",
 ];
 
+/** The views about a Diffusion Studio account; signed out, they offer the sign-in. */
+const ACCOUNT_VIEWS: readonly DashboardView[] = ["account", "ai-credits", "billing"];
+
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
   return DASHBOARD_VIEWS.find((v) => v === raw) ?? "home";
@@ -74,6 +79,7 @@ function isSettingsView(view: DashboardView): boolean {
 export function DashboardPage() {
   const [params, setParams] = useSearchParams();
   const isFullscreen = useFullscreenState();
+  const auth = useAuth();
 
   const view = (): DashboardView => parseView(params.dashboard);
   const setView = (next: DashboardView) => setParams({ dashboard: next, collection: undefined }, { replace: true });
@@ -186,6 +192,9 @@ export function DashboardPage() {
 
       <section class="flex min-h-0 flex-1 flex-col bg-overlay-soft">
         <Switch>
+          <Match when={!auth.isAuthenticated() && ACCOUNT_VIEWS.includes(view())}>
+            <LoginPage onSkip={backToDashboard} />
+          </Match>
           <Match when={view() === "home"}>
             <DashboardHomeView />
           </Match>

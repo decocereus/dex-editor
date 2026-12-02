@@ -145,9 +145,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
       target: handle,
       config: { ...settings, format },
       dir: project.dir(),
-      source: "agent"
-    }
-    );
+    });
     if (result.type === "canceled") {
       throw new DapiError("canceled", "Export canceled in the app");
     }

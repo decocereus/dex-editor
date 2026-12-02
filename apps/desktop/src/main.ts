@@ -8,14 +8,11 @@ import { existsSync } from "node:fs";
 import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
-import type { IUpdateInfo } from "update-electron-app";
-import { makeUserNotifier, updateElectronApp } from "update-electron-app";
 import { tempPathFor } from "./atomic";
 import { DapiServer } from "./dapi/server";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
 import { applyMcp, healMcpRegistrations, mcpStatus } from "./mcp-install";
-import { configureAnalytics, countCanvasEdits, startAnalytics, track } from "./analytics";
 import { setupAppMenu } from "./menu";
 import { clipboardPaths } from "./clipboard";
 import { installedEditors, openInEditor } from "./editors";
@@ -59,7 +56,8 @@ import type { LogEntry } from "@diffusionstudio/dapi";
 
 const DEV_URL = "http://localhost:5173";
 const WINDOW_IDLE_MS = 10 * 60 * 1000;
-const AUTH_PROTOCOL = "diffusion";
+// Not `diffusion`: that scheme stays with an installed Diffusion Studio.
+const AUTH_PROTOCOL = "dex-editor";
 const MACOS_CORNER_RADIUS = 18;
 const MACOS_BACKDROP = { blur: 80, red: 0.07, green: 0.07, blue: 0.07, alpha: 0.9 };
 // Window Controls Overlay on Windows: as tall as the renderer's `h-10` drag
@@ -77,7 +75,9 @@ const WINDOWS_OVERLAY_COLORS = {
 // checks for updates on a launch that is about to end.
 const squirrelLaunch = handleSquirrelEvent();
 
-app.setName("Diffusion Studio");
+// Its own name, and so its own user data folder and single-instance lock: the
+// fork runs beside an installed Diffusion Studio without touching its data.
+app.setName("Dex Editor");
 app.commandLine.appendSwitch("enable-blink-features", "CanvasDrawElement");
 app.commandLine.appendSwitch("enable-features", "SharedArrayBuffer");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
@@ -112,29 +112,6 @@ function setColorMode(mode: "dark" | "light") {
   mainWindow.setTitleBarOverlay({ ...WINDOWS_OVERLAY_COLORS[mode], height: WINDOWS_OVERLAY_HEIGHT });
 }
 
-// A downloaded update is offered while the user has the window out; one that
-// lands while the app runs in the background waits for the next show, since
-// the app rarely quits on its own to apply it.
-const notifyUser = makeUserNotifier();
-let pendingUpdate: IUpdateInfo | null = null;
-
-function offerUpdate() {
-  if (!pendingUpdate || !windows.visible()) return;
-  const info = pendingUpdate;
-  pendingUpdate = null;
-  notifyUser(info);
-}
-
-if (app.isPackaged && !squirrelLaunch) {
-  updateElectronApp({
-    repo: "diffusionstudio/editor",
-    onNotifyUser: function (info) {
-      pendingUpdate = info;
-      offerUpdate();
-    },
-  });
-}
-
 const openWrites = new Map<string, { handle: FileHandle; path: string; temp: string; reserved: boolean }>();
 
 let mainWindow: BrowserWindow | null = null;
@@ -145,7 +122,6 @@ const windows = new WindowHost({
   idleMs: WINDOW_IDLE_MS,
   onChange: () => {
     tray.refresh();
-    offerUpdate();
   },
 });
 
@@ -190,7 +166,6 @@ const dapi = new DapiServer({
     hold: () => windows.hold(),
     lastProject: () => lastProject,
   },
-  onToolCall: (props) => track("tool_called", props),
 });
 
 function pushLog(level: LogEntry["level"], message: string, source: string) {
@@ -377,7 +352,6 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.APP_SHOW_IN_FOLDER, ({ path }) => shell.showItemInFolder(path));
   mainBridge.handle(MAIN_CHANNELS.APP_EDITORS_LIST, () => installedEditors());
   mainBridge.handle(MAIN_CHANNELS.APP_OPEN_IN_EDITOR, ({ id, dir }) => openInEditor(id, dir));
-  mainBridge.handle(MAIN_CHANNELS.ANALYTICS_CONFIGURE, (config) => configureAnalytics(config));
   mainBridge.handle(MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK, () =>
     takePendingDeepLink(MAIN_CHANNELS.AUTH_CALLBACK),
   );
@@ -422,10 +396,7 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_DUPLICATE, ({ dir }) => duplicateProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_DELETE, ({ dir }) => deleteProject(dir).then(deleteProjectChats));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_COMPILE, ({ dir }) => compileProject(dir));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_WRITE, ({ dir, edits }) => {
-    countCanvasEdits(edits.map((edit) => edit.kind));
-    return writeProject(dir, edits);
-  });
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_WRITE, ({ dir, edits }) => writeProject(dir, edits));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_WATCH, ({ dir }, event) => {
     lastProject = dir;
     tray.refresh();
@@ -537,7 +508,6 @@ if (squirrelLaunch) {
     );
     refreshCliShim();
     healMcpRegistrations();
-    startAnalytics(windows);
     tray.start();
 
     // Opened by a person (Finder, Dock, Start menu): show the editor

@@ -28,7 +28,6 @@ import {
 import type { Transcript } from "@diffusionstudio/agent-chat";
 
 import { store as settings } from "@/init";
-import { track } from "@/lib/analytics";
 import { createStoredSignal } from "@/lib/store";
 import { projectRoute } from "@/hooks/use-project-route";
 import type { ProjectInfo } from "@/projects";
@@ -148,12 +147,9 @@ export function refreshHarnesses(): void {
 
 export const readyHarnesses = (): HarnessInfo[] => state.harnesses.filter((harness) => harness.status === "ready");
 
-/** Families picked before anything is remembered, best first, across every ready harness. */
-const PREFERRED_MODELS = [/astra/i, /sol/i, /fable/i, /opus/i];
-
 /**
  * The model the composers send with: the remembered one if its harness is
- * ready, else the best preferred family on offer, else the first ready default.
+ * ready, else Claude Code's own default, else the first ready harness's.
  */
 export function currentModel(): ModelRef | null {
   const ready = readyHarnesses();
@@ -162,13 +158,7 @@ export function currentModel(): ModelRef | null {
     const harness = ready.find((entry) => entry.id === remembered.harness);
     if (harness && harness.models.some((model) => model.id === remembered.model)) return remembered;
   }
-  for (const pattern of PREFERRED_MODELS) {
-    for (const harness of ready) {
-      const match = harness.models.find((model) => pattern.test(model.id) || pattern.test(model.label));
-      if (match) return { harness: harness.id, model: match.id };
-    }
-  }
-  const first = ready[0];
+  const first = ready.find((harness) => harness.id === "claude") ?? ready[0];
   if (!first) return null;
   const model = first.defaultModel ?? first.models[0]?.id;
   return model ? { harness: first.id, model } : null;
@@ -302,13 +292,6 @@ export type SendOptions = {
 /** Sends a turn; resolves with the chat id as soon as the host accepted it. */
 export async function send(options: SendOptions): Promise<string> {
   const key = draftKey(options.projectId, options.chatId);
-  track("prompt_sent", {
-    new_chat: !options.chatId,
-    harness: options.model.harness,
-    model: options.model.model,
-    length: options.text.length,
-    attachments: options.attachments.length,
-  });
   const optimistic: Item = {
     id: `optimistic-${Date.now()}`,
     kind: "user",

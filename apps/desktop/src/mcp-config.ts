@@ -21,7 +21,7 @@ export type McpServerSpec = { url: string; command: string; args: string[] };
  * `/diffusion:<prompt>`. The same word as our URL scheme and the CLI's
  * primary name (`dapi` still works there too, as an alias).
  */
-export const SERVER_NAME = "diffusion";
+export const SERVER_NAME = "dex";
 
 /** One agent's config entry: what its file format spells a server as. */
 export type ServerEntry = Record<string, string | string[] | boolean>;
@@ -153,7 +153,7 @@ export function readServer(text: string | null, format: ConfigFormat): Registere
 // What a path to our proxy has in it: the app's name inside a macOS bundle
 // (or the translocated mount a quarantined bundle ran from), the Squirrel
 // package id in the Windows shim folder.
-const OUR_PATHS = ["Diffusion Studio", "/AppTranslocation/", "\\DiffusionStudio\\"];
+const OUR_PATHS = ["Dex Editor", "/AppTranslocation/", "\\DexEditor\\"];
 
 /**
  * Whether a stdio entry runs our proxy — from wherever the app was when the

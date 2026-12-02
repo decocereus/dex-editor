@@ -21,8 +21,8 @@ const sign = windowsSign();
 
 const config: ForgeConfig = {
   packagerConfig: {
-    name: 'Diffusion Studio',
-    appBundleId: 'studio.diffusion.editor',
+    name: 'Dex Editor',
+    appBundleId: 'com.decocereus.dex-editor',
     appCategoryType: 'public.app-category.video',
     appVersion: version,
     icon: './assets/icon',
@@ -32,7 +32,7 @@ const config: ForgeConfig = {
       FileDescription: 'Diffusion Studio',
       'application-manifest': join(__dirname, 'assets', 'app.manifest'),
     },
-    protocols: [{ name: 'Diffusion Studio', schemes: ['diffusion'] }],
+    protocols: [{ name: 'Dex Editor', schemes: ['dex-editor'] }],
     prune: false,
     ignore: (path) =>
       path !== '' &&
@@ -88,7 +88,7 @@ const config: ForgeConfig = {
   ],
   publishers: [
     new PublisherGithub({
-      repository: { owner: 'diffusionstudio', name: 'editor' },
+      repository: { owner: 'decocereus', name: 'dex-editor' },
       draft: true,
     }),
   ],

@@ -11,7 +11,21 @@ import { supabase } from "@/lib/supabase";
 
 import type { DapiErrorCode } from "@diffusionstudio/dapi";
 
+/**
+ * Whether agents may call the Diffusion Studio API, which spends the signed-in
+ * account's credits. Off: what an agent does runs on the user's own
+ * subscription. The generate box in the editor is the user's own click and is
+ * not gated here.
+ */
+const AGENTS_MAY_SPEND_CREDITS = false;
+
 export async function requireSignIn(): Promise<void> {
+  if (!AGENTS_MAY_SPEND_CREDITS) {
+    throw new DapiError(
+      "unsupported",
+      "Cloud generation, transcription and listening spend Diffusion Studio credits and are turned off for agents in this build. Use your own tools and MCP servers instead, or a model that runs on this machine.",
+    );
+  }
   const session = await supabase?.auth.getSession();
   if (!session?.data.session) {
     throw new DapiError("sign-in-required", "Generating needs a Diffusion Studio account — sign in to the app first.");

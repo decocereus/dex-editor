@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import type { BillingPeriod, PaidPlan, TopupCredits } from "@diffusionstudio/api-contract";
 
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ import {
   startTopupCheckout,
   topupCredits,
 } from "@/lib/checkout";
-import { track } from "@/lib/analytics";
 import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 
@@ -68,11 +67,6 @@ function ProUpgradeContent() {
   const handleUpgrade = async () => {
     if (loading()) return;
     setLoading(true);
-    track('checkout_started', {
-      kind: 'subscription',
-      plan: plan(),
-      billing_period: billingPeriod(),
-    });
     try {
       await startSubscriptionCheckout({
         plan: plan(),
@@ -82,10 +76,6 @@ function ProUpgradeContent() {
       setLoading(false);
     }
   };
-
-  onMount(() => {
-    track('checkout_viewed', { kind: 'subscription' });
-  });
 
   return (
     <div class="flex flex-col gap-4">
@@ -158,17 +148,12 @@ function TopupContent() {
     const tier = selected();
     if (!tier || loading()) return;
     setLoading(true);
-    track('checkout_started', { kind: 'topup', credits: tier });
     try {
       await startTopupCheckout(tier);
     } finally {
       setLoading(false);
     }
   };
-
-  onMount(() => {
-    track('checkout_viewed', { kind: 'topup' });
-  });
 
   return (
     <div class="flex flex-col gap-4">

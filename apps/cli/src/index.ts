@@ -296,16 +296,6 @@ program
   });
 
 program
-  .command("report")
-  .alias("issue")
-  .description(describe("report"))
-  .argument("<title>", field("report", "title"))
-  .option("-b, --body <text>", field("report", "body"))
-  .option("-c, --commands <cmd...>", field("report", "commands"))
-  .option("--logs <n>", field("report", "logs"), numeric)
-  .action((title: string, opts: Omit<ToolInput<"report">, "title">) => run("report", { title, ...opts }));
-
-program
   .command("fonts")
   .description(describe("fonts"))
   .option("-f, --family <pattern>", field("fonts", "family"))

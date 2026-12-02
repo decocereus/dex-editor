@@ -4,8 +4,6 @@
 
 import { toast } from "somoto";
 
-import { track } from "@/lib/analytics";
-
 /**
  * The asset names are version-independent (see the makers in
  * `forge.config.ts`), which is what lets GitHub's `/releases/latest/download/`
@@ -19,9 +17,6 @@ const DOWNLOADS = {
 } as const;
 
 export type DesktopAppPlatform = keyof typeof DOWNLOADS;
-
-/** Where a download was started from, so the promos can be compared. */
-export type DesktopAppDownloadSource = "canvas_banner" | "dashboard_footer" | "main_menu" | "chat_panel";
 
 /** The platform the desktop app is built for that this browser runs on, if any. */
 export function desktopAppPlatform(): DesktopAppPlatform | null {
@@ -53,9 +48,8 @@ export function desktopAppDownloadLabel(): string {
  * macOS and Windows builds to hand out — everywhere else this explains that
  * instead.
  */
-export function downloadDesktopApp(source: DesktopAppDownloadSource) {
+export function downloadDesktopApp() {
   const platform = desktopAppPlatform();
-  track("desktop_app_download", { source, supported: platform !== null, platform: platform ?? "other" });
 
   if (!platform) {
     toast("Available for macOS and Windows", {
