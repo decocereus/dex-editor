@@ -97,7 +97,7 @@ function libraryOrDiskPath(ref: string): string {
 const program = new Command();
 
 program
-  .name("diffusion")
+  .name("dex-editor")
   .description(
     `The Diffusion Studio CLI: understand and edit footage.
 Analyze video/audio/images and compose assets.

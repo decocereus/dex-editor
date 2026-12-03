@@ -19,6 +19,7 @@ import {
 import { useLocation, useNavigate } from "@solidjs/router";
 import { Show, onCleanup, onMount } from "solid-js";
 import { isInputTarget } from "@/utils";
+import { useAuth } from "@/context/auth";
 import { useEditorApi } from "@/dapi";
 import { desktopAppPlatformLabel, downloadDesktopApp } from "@/lib/desktop-app";
 import type { ProjectRouteState } from "@/hooks/use-project-route";
@@ -30,6 +31,7 @@ import { AiCreditsMenu } from "./ai-credits-menu";
 import { HelpMenu } from "./help-menu";
 
 export function ProjectMenu() {
+  const auth = useAuth();
   const navigate = useNavigate();
   const location = useLocation<ProjectRouteState>();
   const { isDesktop } = useEditorApi();
@@ -40,9 +42,9 @@ export function ProjectMenu() {
     navigate(location.state?.returnTo ?? "/");
   };
 
-  const handleOpenAccount = () => {
+  const handleOpenSettings = () => {
     (document.activeElement as HTMLElement)?.blur?.();
-    navigate("/?dashboard=account");
+    navigate("/?dashboard=settings");
   };
 
   /**
@@ -140,14 +142,16 @@ export function ProjectMenu() {
             <DropdownMenuSeparator />
 
             <DropdownMenuGroup>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>AI credits</DropdownMenuSubTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuSubContent class="w-[188px]">
-                    <AiCreditsMenu />
-                  </DropdownMenuSubContent>
-                </DropdownMenuPortal>
-              </DropdownMenuSub>
+              <Show when={auth.isAuthenticated()}>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>AI credits</DropdownMenuSubTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuSubContent class="w-[188px]">
+                      <AiCreditsMenu />
+                    </DropdownMenuSubContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuSub>
+              </Show>
 
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>Help</DropdownMenuSubTrigger>
@@ -158,7 +162,7 @@ export function ProjectMenu() {
                 </DropdownMenuPortal>
               </DropdownMenuSub>
 
-              <DropdownMenuItem onSelect={handleOpenAccount}>Account</DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleOpenSettings}>Settings</DropdownMenuItem>
             </DropdownMenuGroup>
 
             <Show when={!isDesktop}>

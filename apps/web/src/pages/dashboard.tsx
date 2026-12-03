@@ -27,7 +27,6 @@ import {
 } from "@/components/dashboard/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/auth";
-import { LoginPage } from "@/pages/login";
 import { useFullscreenState } from "@/hooks/use-fullscreen-state";
 import { connectedAgents, fetchMcpStatus } from "@/lib/mcp";
 import {
@@ -64,7 +63,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "help",
 ];
 
-/** The views about a Diffusion Studio account; signed out, they offer the sign-in. */
+/** The views about a Diffusion Studio account; signed out, the general settings stand in for them. */
 const ACCOUNT_VIEWS: readonly DashboardView[] = ["account", "ai-credits", "billing"];
 
 function parseView(value: string | string[] | undefined): DashboardView {
@@ -81,7 +80,10 @@ export function DashboardPage() {
   const isFullscreen = useFullscreenState();
   const auth = useAuth();
 
-  const view = (): DashboardView => parseView(params.dashboard);
+  const view = (): DashboardView => {
+    const named = parseView(params.dashboard);
+    return !auth.isAuthenticated() && ACCOUNT_VIEWS.includes(named) ? "settings" : named;
+  };
   const setView = (next: DashboardView) => setParams({ dashboard: next, collection: undefined }, { replace: true });
 
   // The projects view lists one collection's projects when the URL names it.
@@ -115,9 +117,9 @@ export function DashboardPage() {
     }
   });
 
-  const openProfile = () => {
+  const openSettings = () => {
     setSettingsNavOpen(true);
-    setView("account");
+    setView("settings");
   };
   const openAgentSetup = () => {
     setSettingsNavOpen(true);
@@ -174,17 +176,21 @@ export function DashboardPage() {
               <DashboardSidebarItem onClick={backToDashboard} icon="arrow-left" label="Back to dashboard" />
             </DashboardSidebarSection>
             <DashboardSidebarSection title="Settings">
-              <DashboardSidebarItem active={view() === "account"} onClick={() => setView("account")} icon="user" label="Account" />
+              <Show when={auth.isAuthenticated()}>
+                <DashboardSidebarItem active={view() === "account"} onClick={() => setView("account")} icon="user" label="Account" />
+              </Show>
               <DashboardSidebarItem active={view() === "settings"} onClick={() => setView("settings")} icon="settings" label="General" />
               <DashboardSidebarItem active={view() === "mcp"} onClick={() => setView("mcp")} icon="ai-mcp-cli" label="MCP & CLI" />
-              <DashboardSidebarItem active={view() === "ai-credits"} onClick={() => setView("ai-credits")} icon="ai-credits" label="AI credits" />
-              <DashboardSidebarItem active={view() === "billing"} onClick={() => setView("billing")} icon="billing" label="Billing" />
+              <Show when={auth.isAuthenticated()}>
+                <DashboardSidebarItem active={view() === "ai-credits"} onClick={() => setView("ai-credits")} icon="ai-credits" label="AI credits" />
+                <DashboardSidebarItem active={view() === "billing"} onClick={() => setView("billing")} icon="billing" label="Billing" />
+              </Show>
               <DashboardSidebarItem active={view() === "help"} onClick={() => setView("help")} icon="help" label="Help" />
             </DashboardSidebarSection>
           </Show>
         </DashboardSidebarNav>
         <Show when={!settingsNavOpen()}>
-          <DashboardSidebarUser onClick={openProfile} />
+          <DashboardSidebarUser onClick={openSettings} />
         </Show>
       </aside>
 
@@ -192,9 +198,6 @@ export function DashboardPage() {
 
       <section class="flex min-h-0 flex-1 flex-col bg-overlay-soft">
         <Switch>
-          <Match when={!auth.isAuthenticated() && ACCOUNT_VIEWS.includes(view())}>
-            <LoginPage onSkip={backToDashboard} />
-          </Match>
           <Match when={view() === "home"}>
             <DashboardHomeView />
           </Match>

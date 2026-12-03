@@ -44,7 +44,14 @@ const config: ForgeConfig = {
     // Staged by scripts/stage-{cli,runtime,docs}.mjs; end up at
     // Contents/Resources/{cli,runtime,docs}.
     extraResource: ['./cli', './runtime', './docs'],
-    osxSign: process.env.SKIP_SIGN ? undefined : {},
+    // Only notarization needs Apple's timestamps: a request for each of some
+    // thousand files, any of which can fail. A failed signature fails the build.
+    osxSign: process.env.SKIP_SIGN
+      ? undefined
+      : {
+        continueOnError: false,
+        ...(process.env.APPLE_ID ? {} : { optionsForFile: () => ({ timestamp: 'none' }) }),
+      },
     osxNotarize:
       process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID
         ? {

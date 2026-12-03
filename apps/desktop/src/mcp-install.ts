@@ -91,9 +91,9 @@ function writeConfig(target: AgentTarget, text: string): void {
  */
 function unavailableReason(target: AgentTarget, current: McpServerSpec): string | null {
   if (!needsBinary(target)) return null;
-  if (current.command === "") return "Needs the diffusion command line tool, which this build does not include.";
+  if (current.command === "") return "Needs the dex-editor command line tool, which this build does not include.";
   if (app.isPackaged && current.command.includes("/AppTranslocation/")) {
-    return "Move Diffusion Studio to the Applications folder and relaunch it first.";
+    return "Move Dex Editor to the Applications folder and relaunch it first.";
   }
   return null;
 }

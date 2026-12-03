@@ -55,7 +55,7 @@ export function DashboardSidebarHeader() {
       <Icon name="diffusion-logo-large" class="text-muted-foreground" />
       <div class="flex w-full flex-col items-start gap-1 text-muted-foreground">
         <p class="w-full text-2xl leading-5 font-450 text-muted-foreground">
-          Diffusion Studio
+          Dex Editor
         </p>
         <div class="flex w-full items-center py-0.5">
           <p class="w-full overflow-hidden text-xxs whitespace-nowrap text-ellipsis text-muted-foreground opacity-50">
@@ -75,7 +75,7 @@ export function DashboardSidebarTitleBar() {
   return (
     <div class="flex h-10 shrink-0 items-center gap-2 pl-3 pr-4">
       <Icon name="diffusion-logo" class="shrink-0 text-muted-foreground" />
-      <p class="min-w-0 flex-1 truncate text-xs font-450 text-muted-foreground">Diffusion Studio</p>
+      <p class="min-w-0 flex-1 truncate text-xs font-450 text-muted-foreground">Dex Editor</p>
       <p class="shrink-0 text-xxs text-muted-foreground">v{APP_VERSION}</p>
     </div>
   );
@@ -158,10 +158,10 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
 
   const displayName = () => {
     const user = auth.user();
-    return user?.user_metadata?.full_name || user?.email || (user ? "User" : "Sign in");
+    return user?.user_metadata?.full_name || user?.email || (user ? "User" : "Settings");
   };
 
-  const planLabel = () => (auth.user() ? `${planName(auth.plan())} Plan` : "Optional");
+  const planLabel = () => `${planName(auth.plan())} Plan`;
 
   const initial = () => displayName().charAt(0).toUpperCase();
   const avatarUrl = useAvatar();
@@ -173,29 +173,33 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
         onClick={props.onClick}
         class="flex w-full items-center gap-2 rounded-md p-2 text-left hover:bg-accent"
       >
-        <Show
-          when={avatarUrl()}
-          fallback={
-            <div class="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs text-foreground">
-              {initial()}
-            </div>
-          }
-        >
-          {(url) => (
-            <img
-              src={url()}
-              alt=""
-              class="size-8 shrink-0 rounded-full object-cover"
-            />
-          )}
+        <Show when={auth.user()}>
+          <Show
+            when={avatarUrl()}
+            fallback={
+              <div class="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs text-foreground">
+                {initial()}
+              </div>
+            }
+          >
+            {(url) => (
+              <img
+                src={url()}
+                alt=""
+                class="size-8 shrink-0 rounded-full object-cover"
+              />
+            )}
+          </Show>
         </Show>
         <div class="flex min-w-0 flex-1 flex-col justify-center">
           <span class="truncate text-xs font-450 text-foreground">
             {displayName()}
           </span>
-          <span class="truncate text-xxs text-muted-foreground">
-            {planLabel()}
-          </span>
+          <Show when={auth.user()}>
+            <span class="truncate text-xxs text-muted-foreground">
+              {planLabel()}
+            </span>
+          </Show>
         </div>
         <Icon name="settings" class="shrink-0 text-muted-foreground" />
       </button>

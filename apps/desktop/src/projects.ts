@@ -196,7 +196,7 @@ function isDraft(dir: string): boolean {
  * demand, so a user who never saves a project never gets the folder.
  */
 async function defaultSaveFolder(): Promise<string> {
-  const dir = join(app.getPath("videos"), "Diffusion Studio");
+  const dir = join(app.getPath("videos"), "Dex Editor");
   await mkdir(dir, { recursive: true });
   return dir;
 }

@@ -115,7 +115,7 @@ function DashboardAgentsSection() {
   return (
     <DashboardTitledSection
       title="Agents"
-      description="Connect to Diffusion Studio’s MCP server to create and edit videos with your agents."
+      description="Connect to Dex Editor’s MCP server to create and edit videos with your agents."
       action={
         <Button variant="link" class="h-4" disabled={connectable().length === 0} onClick={enableAll}>
           Enable all
@@ -176,7 +176,7 @@ function DashboardMcpServerSection() {
         <DashboardInfoActionRow
           layout="inline"
           leadingSize="sm"
-          title="Diffusion Studio MCP"
+          title="Dex Editor MCP"
           leading={<Icon name="ai-mcp-cli" class="text-foreground" />}
           description="Connect any other agent that supports MCP over Streamable HTTP."
           action={
@@ -192,7 +192,7 @@ function DashboardMcpServerSection() {
         />
       </DashboardSurfaceCard>
       <p class="px-2 pt-3 text-xs text-muted-foreground">
-        <span>Available locally while Diffusion Studio is running. </span>
+        <span>Available locally while Dex Editor is running. </span>
         <a href={MCP_DOCS_URL} target="_blank" class="text-primary hover:underline">
           What is MCP?
         </a>
@@ -212,7 +212,7 @@ function DashboardCliSection() {
     try {
       const result = await installCli();
       if (result.status === "installed") {
-        toast("CLI installed", { description: "Run diffusion --help in a terminal to get started." });
+        toast("CLI installed", { description: "Run dex-editor --help in a terminal to get started." });
       }
       if (result.status === "error") {
         toast.error("Could not install the CLI", { description: result.error });
@@ -242,14 +242,14 @@ function DashboardCliSection() {
   return (
     <DashboardSurfaceSection
       title="CLI"
-      description="Give agents access to Diffusion Studio through terminal commands."
+      description="Give agents access to Dex Editor through terminal commands."
     >
       <DashboardInfoActionRow
         layout="inline"
         leadingSize="sm"
-        title="diffusion CLI"
+        title="dex-editor CLI"
         leading={<Icon name="dapi-cli" class="text-foreground" />}
-        description="Diffusion Studio’s command-line tool for accessing its media tools and managing projects."
+        description="Dex Editor’s command-line tool for accessing its media tools and managing projects."
         action={
           <Switch>
             <Match when={!status()}>
