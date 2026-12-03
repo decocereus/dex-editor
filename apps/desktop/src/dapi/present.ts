@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -132,7 +132,7 @@ const jobImages = new Map<string, string>();
  * from their `url`, or written from the `bytes` a local model made — to
  * `saveTo` (see `generatedPath`; a file already there is written over, as the
  * other tools' outputs are) or under their own names into a directory of the
- * job's own under the temp dir, and their `url` or `bytes` is swapped for the
+ * job's own under the temp dir, and their `from` or `bytes` is swapped for the
  * `path`. Files the renderer saved into the library arrive with their paths.
  * A local job's picture goes to the temp dir, named in `details.image`.
  */
@@ -150,7 +150,7 @@ async function presentJob({ job, saveTo, image }: GenerationResult): Promise<Pre
     shown = { ...job, details: { ...job.details, image: path } };
   }
 
-  const pending = job.assets.filter((file) => file.url !== undefined || file.bytes !== undefined);
+  const pending = job.assets.filter((file) => file.from !== undefined || file.bytes !== undefined);
   if (job.status !== "succeeded" || pending.length === 0) return { output: shown, images };
 
   let paths = jobFiles.get(job.id);
@@ -164,22 +164,17 @@ async function presentJob({ job, saveTo, image }: GenerationResult): Promise<Pre
     jobFiles.set(job.id, paths);
   }
   const written = await paths;
-  const assets = job.assets.map(({ url: _url, bytes: _bytes, ...file }, i) => ({ ...file, path: written[i] }));
+  const assets = job.assets.map(({ from: _from, bytes: _bytes, ...file }, i) => ({ ...file, path: written[i] }));
   return { output: { ...shown, assets }, images };
 }
 
 async function saveAll(files: GenerationResult["job"]["assets"], targets: string[]): Promise<string[]> {
   for (const [i, file] of files.entries()) {
     await mkdir(dirname(targets[i]!), { recursive: true });
-    await writeFile(targets[i]!, file.bytes ?? (await download(file.url!, file.filename)));
+    if (file.bytes) await writeFile(targets[i]!, file.bytes);
+    else await copyFile(file.from!, targets[i]!);
   }
   return targets;
-}
-
-async function download(url: string, filename: string): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not download ${filename} (${response.status})`);
-  return new Uint8Array(await response.arrayBuffer());
 }
 
 function screenshotFilename(taken: Date, attempt: number): string {

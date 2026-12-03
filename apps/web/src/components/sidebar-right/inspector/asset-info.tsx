@@ -19,7 +19,8 @@ import { useLibrary } from "@/engine/library";
 import { useAssetSelection } from "@/engine/hooks";
 import { insertAssetAtPlayhead, replaceAssetSource } from "@/engine/asset-actions";
 import { modelOption } from "@/components/genai/config";
-import { api } from "@/lib/api";
+import { isStudioJobId } from "@diffusionstudio/dapi";
+import { getJob } from "@/lib/jobs";
 
 import type { Asset } from "@diffusionstudio/assets";
 
@@ -113,7 +114,13 @@ export function AssetInfoPanel() {
 }
 
 export function useAssetMetadataRows(asset: Accessor<Asset | undefined>) {
-  const [job] = createResource(() => asset()?.job, (id) => api.jobs.get.query({ id }));
+  const [job] = createResource(
+    () => {
+      const id = asset()?.job;
+      return id && isStudioJobId(id) ? id : undefined;
+    },
+    (id) => getJob(id).catch(() => undefined),
+  );
 
   return createMemo(() => {
     const a = asset();
@@ -140,7 +147,7 @@ export function useAssetMetadataRows(asset: Accessor<Asset | undefined>) {
     const modified = a.stat ? formatAssetDate(a.stat.mtime) : null;
 
     const generation = a.job && job.latest?.id === a.job ? job.latest : undefined;
-    const prompt = generation && "prompt" in generation.request ? generation.request.prompt ?? null : null;
+    const prompt = generation?.request.prompt ?? null;
     const model = generation ? modelOption(generation.model)?.name ?? generation.model : null;
 
     return [

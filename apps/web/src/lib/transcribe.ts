@@ -8,7 +8,7 @@ import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Output, WavOu
 import { DapiError } from "@diffusionstudio/dapi";
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 import { mainBridge } from "@/lib/ipc";
-import { sha256 } from "@/lib/uploads";
+import { sha256 } from "@/lib/sha256";
 
 import type { TranscriptSegment } from "@diffusionstudio/dapi";
 

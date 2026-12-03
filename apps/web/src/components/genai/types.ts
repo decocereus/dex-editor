@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import type { ModelId, Resolution } from "@diffusionstudio/api-contract";
+import type { StudioModelId, StudioResolution } from "@diffusionstudio/dapi";
 import type { AspectRatio, PromptMode } from "./config";
 
 /**
@@ -12,13 +12,13 @@ import type { AspectRatio, PromptMode } from "./config";
  */
 export interface GenerationConfig {
   mode: PromptMode;
-  model: ModelId;
+  model: StudioModelId;
   prompt: string;
   aspectRatio?: AspectRatio;
   count?: number;
   /** Seconds. */
   duration?: number;
-  resolution?: Resolution;
+  resolution?: StudioResolution;
   voice?: string;
   imageRefIds?: string[];
   startFrameImageId?: string;
@@ -26,4 +26,4 @@ export interface GenerationConfig {
 }
 
 /** What can be done to an asset the selection shows. */
-export type TransformType = "upscale" | "removeBackground";
+export type TransformType = "upscale" | "upscaleTopaz" | "removeBackground";

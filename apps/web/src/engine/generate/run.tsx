@@ -13,27 +13,28 @@
  *   ./media); the node pulses meanwhile, and the result is laid over the paint
  *   it was made from, which is hidden rather than removed.
  *
- * What a model returns is downloaded into the project library, which only
- * ever holds files that exist: nothing is reserved there for a job in flight,
- * and a job that fails leaves no trace but the toast saying why.
+ * What a model returns is copied into the project library, which only ever
+ * holds files that exist: nothing is reserved there for a job in flight, and
+ * a job that fails leaves no trace but the toast saying why. A paid job the
+ * app quit on is brought into the library when the project is next open
+ * (`recover`).
  */
 
 import { Audio, ImagePaint, Rect, VideoPaint, authoredElement, renderAuthored } from '@diffusionstudio/reconciler';
-import { AssetId, Cache, getCameraMatrix, getNextName, getParentEntity, Library, Paint, revealRect, Root, Selected, Size, Source } from '@diffusionstudio/runtime';
+import { AssetId, Cache, getCameraMatrix, getLibrary, getNextName, getParentEntity, Library, Paint, revealRect, Root, Selected, Size, Source } from '@diffusionstudio/runtime';
 import { assetName } from '@diffusionstudio/assets';
-import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
-import { jobFailure, runJob } from '@/lib/jobs';
-import { uploadFile } from '@/lib/uploads';
+import { editorSession } from '@/dapi/session';
+import { claimJob, fileRef, followJob, isTerminal, jobFailure, runJob, storeFile, unclaimedJobs } from '@/lib/jobs';
 
 import { getDocumentEditor } from '../editor';
 import { findPlacement, PLACEMENT_GAP } from './placement';
 import { trackPlaceholder } from './placeholder';
 import { topMedia } from './media';
 
-import type { Asset, AssetLibrary } from '@diffusionstudio/assets';
-import type { AssetRef, GenerateRequestInput, Job } from '@diffusionstudio/api-contract';
+import type { Asset } from '@diffusionstudio/assets';
+import type { StudioJob, StudioRequest } from '@diffusionstudio/dapi';
 import type { Entity, World } from 'koota';
 import type { NodeMedia } from './media';
 import type { GenerationState, Placeholder } from './placeholder';
@@ -59,11 +60,12 @@ export interface GenerationOutput {
  * done" once the model is done and the result is on its way into the project.
  */
 class Progress {
-	private job: Job | undefined;
+	private job: StudioJob | undefined;
 	/** When the job was first seen running, on this clock. */
 	private since = 0;
 
-	public readonly update = (job: Job): void => {
+	public readonly update = (job: StudioJob): void => {
+		following.add(job.id);
 		if (job.status !== 'queued' && !this.since) this.since = Date.now();
 		this.job = job;
 	};
@@ -71,7 +73,7 @@ class Progress {
 	public readonly state = (): GenerationState => {
 		const job = this.job;
 		if (!job || job.status === 'queued') return { label: 'Queued' };
-		const progress = (Date.now() - this.since) / (job.etaSeconds * 1000);
+		const progress = job.progress ?? (Date.now() - this.since) / (job.etaSeconds * 1000);
 		if (progress < 1) return { label: 'Generating', progress };
 		return { label: job.status === 'succeeded' || job.phase === 'finalizing' ? 'Almost done' : 'Taking a bit longer' };
 	};
@@ -79,13 +81,13 @@ class Progress {
 
 /**
  * Generates what `request` asks for into empty geometries on the canvas (see
- * the module comment). `request` may take making — inputs to upload — so it
- * is made once the placeholders are there, from the moment of the prompt.
+ * the module comment). A paid request does not start over `maxUsd`.
  */
 export async function generate(
 	world: World,
 	output: GenerationOutput,
-	request: GenerateRequestInput | (() => Promise<GenerateRequestInput>),
+	request: StudioRequest,
+	maxUsd: number | undefined,
 ): Promise<void> {
 	const library = world.get(Library);
 	const root = world.get(Root);
@@ -122,10 +124,11 @@ export async function generate(
 	if (inserted.length) editor.select(inserted);
 
 	try {
-		const job = await runJob(typeof request === 'function' ? await request() : request, progress.update);
+		const job = await runJob(request, { maxUsd, projectDir: projectDir() }, progress.update);
 		if (job.status !== 'succeeded') throw new Error(jobFailure(job));
 
-		const results = await Promise.all(job.assets.map((file) => storeResult(library, job, file)));
+		const results = await Promise.all(job.assets.map((file) => storeFile(library, job, file)));
+		void claimJob(job.id);
 		let orphaned = 0;
 		placeholders.forEach((placeholder, index) => {
 			const entity = placeholder.entity();
@@ -147,13 +150,14 @@ export async function generate(
 
 /**
  * Runs `request` over the media `media` shows (see the module comment);
- * `request` is handed the uploaded input.
+ * `request` is handed the input.
  */
 export async function transform(
 	world: World,
 	media: NodeMedia,
 	title: string,
-	request: (input: AssetRef) => GenerateRequestInput,
+	request: (input: { path: string }) => StudioRequest,
+	maxUsd: number | undefined,
 ): Promise<void> {
 	const library = world.get(Library);
 	const input = library?.get(media.paint.get(AssetId)?.value ?? '');
@@ -167,12 +171,13 @@ export async function transform(
 	const paint = media.paint === media.node ? undefined : media.paint.get(Source)?.value;
 
 	try {
-		const job = await runJob(request(await uploadAsset(library, input)), progress.update);
+		const job = await runJob(request(fileRef(library, input)), { maxUsd, projectDir: projectDir() }, progress.update);
 		if (job.status !== 'succeeded') throw new Error(jobFailure(job));
 
 		const [file] = job.assets;
 		if (!file) throw new Error('The model returned nothing.');
-		const result = await storeResult(library, job, file);
+		const result = await storeFile(library, job, file);
+		void claimJob(job.id);
 
 		const node = placeholder?.entity();
 		if (node) overlay(world, node, paint, result);
@@ -184,26 +189,33 @@ export async function transform(
 	}
 }
 
-/** Uploads made this session, by library asset id: an input is sent once. */
-const uploads = new Map<string, Promise<AssetRef>>();
+const projectDir = (): string | undefined => editorSession()?.project.dir();
 
-/** The ref a request names a library asset by, uploading its bytes when the API lacks them. */
-export function uploadAsset(library: AssetLibrary, asset: Asset): Promise<AssetRef> {
-	let ref = uploads.get(asset.id);
-	if (!ref) {
-		ref = library.file(asset).then(uploadFile);
-		ref.catch(() => uploads.delete(asset.id));
-		uploads.set(asset.id, ref);
+/** Jobs a placeholder on the canvas is waiting for. */
+const following = new Set<string>();
+const recovering = new Set<string>();
+
+/**
+ * Brings into the library what paid jobs of the project at `dir` made, or are
+ * still making, that nothing took: the app quit while they ran.
+ */
+export async function recover(world: World, dir: string): Promise<void> {
+	for (const found of await unclaimedJobs(dir)) {
+		if (following.has(found.id) || recovering.has(found.id)) continue;
+		recovering.add(found.id);
+		void (async () => {
+			const job = isTerminal(found) ? found : await followJob(found, () => {});
+			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
+			// The project may have been closed meanwhile; its next opening brings the files in.
+			if (projectDir() !== dir) return;
+			const library = getLibrary(world);
+			for (const file of job.assets) await storeFile(library, job, file);
+			await claimJob(job.id);
+			toast('Generation recovered', { description: 'It finished after the app was closed. It is in the library.' });
+		})()
+			.catch((error) => report('Generation failed', error))
+			.finally(() => recovering.delete(found.id));
 	}
-	return ref;
-}
-
-/** Downloads one output of `job` into the library, noting the job it came from. */
-async function storeResult(library: AssetLibrary, job: Job, file: Job['assets'][number]): Promise<Asset> {
-	const response = await fetch(file.url);
-	if (!response.ok) throw new Error(`Could not download the result (${response.status})`);
-	const asset = await library.store(await response.blob(), { name: file.filename });
-	return library.update(asset, { job: job.id });
 }
 
 const stem = (asset: Asset): string => assetName(asset).replace(/\.[^.]+$/, '');
@@ -270,9 +282,8 @@ function overlay(world: World, node: Entity, paintSource: string | undefined, as
 	}));
 }
 
-/** Tells the user why a generation came to nothing — unless the upgrade dialog already does. */
+/** Tells the user why a generation came to nothing. */
 function report(title: string, error: unknown): void {
-	if (error instanceof TRPCClientError && error.data?.code === 'PAYMENT_REQUIRED') return;
 	console.error(`[generate] ${title}:`, error);
 	toast.error(title, { description: error instanceof Error ? error.message : String(error) });
 }

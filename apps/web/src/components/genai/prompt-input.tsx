@@ -45,12 +45,13 @@ import {
   type AspectRatio,
   type PromptMode,
 } from "./config";
-import { createDefaultConfig, fitToModel } from "./requests";
+import { createDefaultConfig, fitToModel, toRequest } from "./requests";
+import { toast } from "somoto";
 import { loadConfig, saveConfig } from "./saved-config";
 import { createStoredSignal } from "@/lib/store";
 import { store } from "@/init";
 import { useGenerate } from "./use-generate";
-import { formatCost, priceOf, useDebounced } from "./use-estimate";
+import { formatCost, formatUsd, priceOf, settlePrice, useDebounced } from "./use-estimate";
 import { PromptInputActions } from "./prompt-input-actions";
 import type { GenerationConfig } from "./types";
 import { AssetThumbnail } from "@/components/ui/asset-thumbnail";
@@ -64,14 +65,12 @@ import { isTopSlot } from "@/components/canvas/toolbar-slot";
 import { useLayout } from "@/context/layout";
 import { usePromptInput } from "@/context/prompt-input";
 
-import type { ModelId, Resolution } from "@diffusionstudio/api-contract";
+import type { StudioModelId, StudioRequest, StudioResolution } from "@diffusionstudio/dapi";
 import type { AssetCache } from "@diffusionstudio/assets";
 import type { ThumbnailAsset } from "@/components/ui/asset-thumbnail";
 
 
 const DEFAULT_BUTTON_CLASS = "text-muted-foreground gap-0 pr-2 pl-0";
-/** The text voices are compared on in the model menu: 1,000 characters. */
-const SAMPLE_SPEECH = "x".repeat(1000);
 /** As many references as the prompt box has room for; a model may take fewer. */
 const MAX_IMAGE_REFERENCES = 5;
 
@@ -117,15 +116,19 @@ export function PromptInput(props: PromptInputProps) {
 
   /** What generating costs as set: the price on the generate button. */
   const settledConfig = useDebounced(config);
-  const credits = () => priceOf(settledConfig());
+  const price = () => {
+    const request = requestOf(settledConfig());
+    return request && priceOf(request);
+  };
 
   /**
    * What a model costs at its default settings: the price the model menu
-   * lists, to compare the models by. A voice is priced by its text, so voices
-   * are priced on a stand-in of 1,000 characters: their rate per 1k.
+   * lists, to compare the models by.
    */
-  const defaultPrice = (model: ModelId) =>
-    priceOf(fitToModel({ mode: mode(), model, prompt: mode() === "VOICE" ? SAMPLE_SPEECH : "" }));
+  const defaultPrice = (model: StudioModelId) => {
+    const lib = library();
+    return lib && priceOf(toRequest(lib, fitToModel({ mode: mode(), model, prompt: "-" })));
+  };
   const modeLabel = () => PROMPT_INPUT_MODE_OPTIONS.find((o) => o.value === mode())?.label.toLowerCase();
 
   const maxImageReferences = createMemo(() => Math.min(MAX_IMAGE_REFERENCES, option().references ?? 0));
@@ -168,6 +171,23 @@ export function PromptInput(props: PromptInputProps) {
 
   const effectiveStartFrameId = createMemo(() => frameId("start"));
   const effectiveEndFrameId = createMemo(() => frameId("end"));
+
+  /** The request `from` makes with what is attached to it; undefined with no library, or a file no model can read. */
+  const requestOf = (from: GenerationConfig): StudioRequest | undefined => {
+    const lib = library();
+    try {
+      return lib && toRequest(lib, { ...from, prompt: from.prompt.trim() || "-", ...attached() });
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** What the model takes of the selection: none of it for a model without references or frames. */
+  const attached = () => ({
+    imageRefIds: effectiveImageRefIds(),
+    startFrameImageId: effectiveStartFrameId() ?? undefined,
+    endFrameImageId: effectiveEndFrameId() ?? undefined,
+  });
 
   const [recentPrompts, setRecentPrompts] = createStoredSignal(
     store.define<string[]>("prompt-input.recent-prompts", []),
@@ -275,10 +295,38 @@ export function PromptInput(props: PromptInputProps) {
     setRecentPrompts([]);
   };
 
+  /** Whether a click on Generate is being priced. */
+  const [settling, setSettling] = createSignal(false);
+
   const handleSubmit = async () => {
     if (!hasPromptText()) return;
 
-    const currentConfig = { ...config(), prompt: prompt().trim() };
+    if (settling()) return;
+
+    const currentConfig = { ...config(), prompt: prompt().trim(), ...attached() };
+    const request = requestOf(currentConfig);
+    if (!request) {
+      toast.error("Cannot generate", { description: "An attached file is on the web. Add it to the project first." });
+      return;
+    }
+
+    // Nothing is paid that was not on screen: a price that differs goes up
+    // there and waits for another click.
+    let maxUsd: number;
+    setSettling(true);
+    try {
+      const { usd, shown } = await settlePrice(request);
+      if (!shown) {
+        toast(`This costs ${formatUsd(usd)}`, { description: "Generate again to go ahead." });
+        return;
+      }
+      maxUsd = usd;
+    } catch (error) {
+      toast.error("Cannot generate", { description: error instanceof Error ? error.message : String(error) });
+      return;
+    } finally {
+      setSettling(false);
+    }
 
     // Add to recent prompts
     const filtered = recentPrompts().filter((p) => p !== currentConfig.prompt);
@@ -287,14 +335,7 @@ export function PromptInput(props: PromptInputProps) {
     patch({ prompt: "" });
     resizeTextarea();
 
-    // What the model takes of the selection: none of it for a model without
-    // references or frames (see `maxImageReferences`, `frameId`).
-    generate({
-      ...currentConfig,
-      imageRefIds: effectiveImageRefIds(),
-      startFrameImageId: effectiveStartFrameId() ?? undefined,
-      endFrameImageId: effectiveEndFrameId() ?? undefined,
-    });
+    void generate(currentConfig, maxUsd);
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -390,7 +431,7 @@ export function PromptInput(props: PromptInputProps) {
 
   /** Another model of the mode, the settings carried over where it takes them. */
   const handleModelChange = (id: string) => {
-    setConfig(fitToModel({ ...config(), model: id as ModelId }));
+    setConfig(fitToModel({ ...config(), model: id as StudioModelId }));
   };
 
   // ── Accessors for UI menus (string ↔ config conversions) ────────────
@@ -571,7 +612,7 @@ export function PromptInput(props: PromptInputProps) {
               <ModelMenu
                 searchPlaceholder={`Search in ${modeLabel()} models`}
                 options={options()}
-                credits={defaultPrice}
+                price={defaultPrice}
                 value={modelAccessor}
                 onChange={handleModelChange}
               />
@@ -592,7 +633,7 @@ export function PromptInput(props: PromptInputProps) {
                 menuLabel="Resolution"
                 value={resolutionAccessor}
                 options={resolutionOptions()}
-                onChange={(v) => setConfig(fitToModel({ ...config(), resolution: v as Resolution }))}
+                onChange={(v) => setConfig(fitToModel({ ...config(), resolution: v as StudioResolution }))}
                 triggerIcon="resolution"
               />
             </Show>
@@ -627,12 +668,15 @@ export function PromptInput(props: PromptInputProps) {
             </Show>
           </Show>
         </div>
+        <Show when={price()}>
+          {(usd) => <span class="shrink-0 px-1.5 text-xs text-muted-foreground tabular-nums">{formatUsd(usd())}</span>}
+        </Show>
         <Tooltip>
           <TooltipTrigger
             as={Button}
             variant="default"
             size="icon-square"
-            disabled={!hasPromptText()}
+            disabled={!hasPromptText() || settling()}
             onClick={handleSubmit}
           >
             <Icon name="arrow-right" class="-rotate-90" />
@@ -642,9 +686,9 @@ export function PromptInput(props: PromptInputProps) {
               <span class="flex-1 truncate">Generate</span>
               <span class="min-w-5 text-right text-xxs font-normal text-muted-foreground">↩︎</span>
             </div>
-            <Show when={credits() !== undefined}>
+            <Show when={price() !== undefined}>
               <span class="font-normal text-muted-foreground">
-                {formatCost(credits()!)}
+                {formatCost(price()!)}
               </span>
             </Show>
           </TooltipContent>
@@ -663,17 +707,14 @@ export function PromptInput(props: PromptInputProps) {
   );
 }
 
-/** A price after a label, in a row with a gap: · ⊕ 46. Nothing without one. */
-function CreditsTag(props: { credits: number | undefined }) {
+/** A price after a label, in a row with a gap: · $0.45. Nothing without one. */
+function PriceTag(props: { usd: number | undefined }) {
   return (
-    <Show when={props.credits}>
-      {(credits) => (
+    <Show when={props.usd}>
+      {(usd) => (
         <>
           <Icon name="dot" class="size-3 text-muted-foreground" />
-          <span class="flex shrink-0 items-center gap-1 font-450 text-muted-foreground">
-            <Icon name="ai-credits-small" class="-mx-1.5 -my-1" />
-            {credits().toLocaleString()}
-          </span>
+          <span class="shrink-0 font-450 text-muted-foreground">{formatUsd(usd())}</span>
         </>
       )}
     </Show>
@@ -764,17 +805,17 @@ function PromptInputCompactMenu(props: PromptInputCompactMenuProps) {
 }
 
 /** The greatest common divisor of the gaps between `durations`: the slider's step. */
-const durationStep = (durations: number[]) => {
+const durationStep = (durations: readonly number[]) => {
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
   return durations.slice(1).reduce((step, d, i) => gcd(step, d - durations[i]), 0) || 1;
 };
 
 /** The index of the duration nearest to `seconds`. */
-const nearestDurationIndex = (durations: number[], seconds: number) =>
+const nearestDurationIndex = (durations: readonly number[], seconds: number) =>
   durations.reduce((best, d, i) => (Math.abs(d - seconds) < Math.abs(durations[best] - seconds) ? i : best), 0);
 
 type DurationMenuProps = {
-  durations: number[];
+  durations: readonly number[];
   value: Accessor<number | undefined>;
   onChange(value: number): void;
 }
@@ -966,9 +1007,9 @@ function DurationRangeMenu(props: DurationRangeMenuProps) {
 
 type ModelMenuProps = {
   searchPlaceholder: string;
-  options: { id: ModelId; name: string; description: string; icon: string }[];
+  options: { id: StudioModelId; name: string; description: string; icon: string }[];
   /** A model's price at its default settings, when it has one. */
-  credits(model: ModelId): number | undefined;
+  price(model: StudioModelId): number | undefined;
   value: Accessor<string>;
   onChange(value: string): void;
 }
@@ -1125,7 +1166,7 @@ function ModelMenu(props: ModelMenuProps) {
                     <div class="min-w-0 flex-1 text-muted-foreground">
                       <div class="flex items-center gap-0.5 font-450">
                         <span class="truncate" classList={{ "text-foreground": active() || selected() }}>{option.name}</span>
-                        <CreditsTag credits={props.credits(option.id)} />
+                        <PriceTag usd={props.price(option.id)} />
                       </div>
                       <div class="truncate">{option.description}</div>
                     </div>

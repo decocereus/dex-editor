@@ -20,6 +20,7 @@ import { ReuseSettingsCommand } from "./reuse-settings";
 import { ShortcutCommands } from "./shortcuts";
 import { ToolCommand } from "./tool";
 import { UpscaleCommand } from "./upscale";
+import { UpscaleTopazCommand } from "./upscale-topaz";
 import { WindowCommands } from "./window";
 
 export { CommandBar } from "./command-bar";
@@ -37,13 +38,12 @@ export function CanvasCommands() {
     <>
       <GenerateCommand mode="IMAGE" />
       <GenerateCommand mode="VIDEO" />
-      <GenerateCommand mode="VOICE" />
-      <GenerateCommand mode="AUDIO" />
       <EditWithPromptCommand />
       <MakeVideoCommand />
       <RerunCommand />
       <ReuseSettingsCommand />
       <UpscaleCommand />
+      <UpscaleTopazCommand />
       <RemoveBackgroundCommand />
       <AutoCaptionsCommand />
       <RemoveSilenceCommand />

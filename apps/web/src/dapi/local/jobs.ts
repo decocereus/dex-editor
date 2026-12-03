@@ -30,7 +30,7 @@ type LocalJob = {
   status: Status;
   phase: string | null;
   progress: number | null;
-  credits: 0;
+  usd: 0;
   etaSeconds: number;
   etaRemainingSeconds: number | null;
   name: string | null;
@@ -69,7 +69,7 @@ export async function startLocalJob(args: GenerateRequest, target: Destination, 
       throw new DapiError("invalid-input", z.prettifyError(parsed.error));
     }
     const plan = await localModels[model].prepare(parsed.data, ctx);
-    return { credits: 0, etaSeconds: round(plan.etaSeconds) };
+    return { usd: 0, etaSeconds: round(plan.etaSeconds) };
   }
 
   const model = args.model as LocalModelId;
@@ -87,7 +87,7 @@ export async function startLocalJob(args: GenerateRequest, target: Destination, 
       status: "queued",
       phase: "queued",
       progress: null,
-      credits: 0,
+      usd: 0,
       etaSeconds: round(plan.etaSeconds),
       etaRemainingSeconds: null,
       name: null,
@@ -214,7 +214,7 @@ async function save(entry: Entry, files: LocalFile[], current: Accessor<EditorSe
 }
 
 /** The request as the job reports it, as the API's jobs do: the model's fields, not the tool's. */
-function modelFields({ output: _output, maxCredits: _maxCredits, estimate: _estimate, ...fields }: Record<string, unknown>): Record<string, unknown> {
+function modelFields({ output: _output, maxUsd: _maxUsd, estimate: _estimate, ...fields }: Record<string, unknown>): Record<string, unknown> {
   return fields;
 }
 

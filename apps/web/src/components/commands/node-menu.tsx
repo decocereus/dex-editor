@@ -8,6 +8,7 @@
 // offers for that selection. Every surface that shows nodes wraps itself in
 // one, and says which nodes are under the pointer.
 
+import { formatUsd } from "@/components/genai/use-estimate";
 import { createSignal, For, Show, splitProps } from "solid-js";
 import { useWorld } from "@diffusionstudio/koota-solid";
 import {
@@ -23,7 +24,6 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { Icon } from "@/components/ui/icon";
 import { useCommands } from "@/context/commands";
 import { getDocumentEditor, useSelection } from "@/engine";
 
@@ -57,7 +57,7 @@ const STRUCTURE = [
 ];
 /** What works on the selected media, the transforms in a submenu of their own. */
 const MEDIA: MenuEntry[] = [
-  { submenu: "Media actions", layout: [["upscale", "remove-background", "remove-silence", "rerun", "make-video", "reuse-settings", "edit-with-prompt"]] },
+  { submenu: "Media actions", layout: [["upscale", "upscale-topaz", "remove-background", "remove-silence", "rerun", "make-video", "reuse-settings", "edit-with-prompt"]] },
   "auto-captions",
 ];
 const ASSET = ["set-folder", "reveal-in-assets", "reveal-in-finder"];
@@ -289,11 +289,10 @@ function MenuSections(props: MenuSectionsProps) {
         <Show when={command.shortcut}>
           {(keys) => <ContextMenuShortcut>{keys().join("")}</ContextMenuShortcut>}
         </Show>
-        <Show when={command.credits?.()}>
-          {(credits) => (
+        <Show when={command.usd?.()}>
+          {(usd) => (
             <ContextMenuShortcut class="flex items-center tracking-normal tabular-nums">
-              <Icon name="ai-credits-small" class="-my-1" />
-              {credits().toLocaleString()}
+              {formatUsd(usd())}
             </ContextMenuShortcut>
           )}
         </Show>

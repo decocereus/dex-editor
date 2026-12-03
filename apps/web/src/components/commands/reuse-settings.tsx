@@ -3,7 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { toast } from "somoto";
-import { api } from "@/lib/api";
+import { isStudioJobId } from "@diffusionstudio/dapi";
+import { getJob } from "@/lib/jobs";
 import { useCommand } from "@/context/commands";
 import { usePromptInput } from "@/context/prompt-input";
 import { useMediaSelection } from "@/components/genai/selection";
@@ -18,14 +19,14 @@ export function ReuseSettingsCommand() {
   const { openPromptInput } = usePromptInput();
   const { imageMedia } = useMediaSelection();
 
-  const jobId = () => imageMedia().find((entry) => entry.asset?.job !== undefined)?.asset?.job;
+  const jobId = () => imageMedia().map((entry) => entry.asset?.job).find((job) => job !== undefined && isStudioJobId(job));
 
   const reuse = async () => {
     const id = jobId();
     if (!id) return;
 
     try {
-      const config = toConfig((await api.jobs.get.query({ id })).request);
+      const config = toConfig((await getJob(id)).request);
       if (!config) {
         toast("No generation config found", { description: "This asset wasn't generated with a prompt." });
         return;

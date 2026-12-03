@@ -20,7 +20,7 @@ import type { GenerationConfig } from "./types";
  * Changes `fitToModel` absorbs (a retired model, other settings a model
  * takes) need no bump.
  */
-const VERSION = 1;
+const VERSION = 2;
 const KEY = "prompt-input.config";
 
 type SavedConfig = { version: number; config: GenerationConfig };

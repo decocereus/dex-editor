@@ -21,12 +21,12 @@ import { useGenerationRecords } from "./use-generation-records";
 import { useGenerate } from "./use-generate";
 import { useMediaSelection } from "./selection";
 import { useTransforms } from "./use-transforms";
-import { formatCost } from "./use-estimate";
+import { formatCost, formatUsd, priceOf } from "./use-estimate";
 
 import type { TransformType } from "./types";
 
 export function PromptInputActions() {
-  const { isGenerated, totalCredits, firstJob } = useGenerationRecords();
+  const { isGenerated, totalUsd, firstJob } = useGenerationRecords();
   const { imageMedia, videoMedia } = useMediaSelection();
   const { run } = useTransforms();
   const { rerun } = useGenerate();
@@ -43,7 +43,12 @@ export function PromptInputActions() {
       return;
     }
     
-    rerun(job.request);
+    const usd = priceOf(job.request);
+    if (usd === undefined) {
+      toast("Not priced yet", { description: "Try again in a moment." });
+      return;
+    }
+    void rerun(job.request, usd);
   };
 
   return (
@@ -63,7 +68,7 @@ export function PromptInputActions() {
             <TooltipContent class="flex-col items-stretch px-2 pt-0.5 pb-2">
               <div class="flex h-7 items-center">Rerun</div>
               <Show when={firstJob()}>
-                {(job) => <span class="font-normal text-muted-foreground">{formatCost(job().credits)}</span>}
+                {(job) => <span class="font-normal text-muted-foreground">{formatCost(priceOf(job().request) ?? job().usd)}</span>}
               </Show>
             </TooltipContent>
           </Tooltip>
@@ -93,10 +98,9 @@ export function PromptInputActions() {
           <DropdownMenuPortal>
             <DropdownMenuContent>
               <Show when={isGenerated()}>
-                <div class="flex items-center gap-1 px-0 pr-2 h-7">
-                  <Icon name="ai-credits" class="text-muted-foreground" />
+                <div class="flex items-center gap-1 px-2 h-7">
                   <span class="text-xs text-muted-foreground">
-                    {totalCredits()} AI credits used
+                    {totalUsd() > 0 ? `Cost ${formatUsd(totalUsd())}` : "No charge"}
                   </span>
                 </div>
                 <Separator class="my-1" />

@@ -193,7 +193,10 @@ export function chatInstructions(cwd: string, custom?: string): string {
     `You are running in Dex Editor's chat panel (a fork of Diffusion Studio). The open project is at \`${cwd}\`. ` +
     "The `diffusion` MCP tools act on it live — use `capture`/`check` to verify edits. " +
     "Never use the `diffusion` or `dapi` command line tools: they drive a different app, and spend its credits. " +
-    "`transcribe` runs on this machine and is free. `listen` and cloud `generate` are turned off here; use your other tools and MCP servers for those. " +
+    "`transcribe` runs on this machine and is free; `listen` is turned off. " +
+    "`generate` has free models (`codex-image` and the `mac-` tools), which you prefer unless asked otherwise, and paid ones on the user's Sume account: " +
+    "say what one costs before you start it. The app then asks the user to approve the price; take a decline as final. Do not call `sume` yourself to get around that. " +
+    "For voice and music use your other tools and MCP servers. " +
     "Before deleting or overwriting source media, or acting outside this folder, ask first with a question.";
   return custom ? `${base}\n\n${custom}` : base;
 }

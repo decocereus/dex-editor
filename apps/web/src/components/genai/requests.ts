@@ -3,17 +3,17 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The prompt box's settings in the API's vocabulary and back: what a config
- * asks the API for (`toRequest`), what a request puts on the canvas
+ * The prompt box's settings as a request and back: what a config
+ * asks a model for (`toRequest`), what a request puts on the canvas
  * (`outputOf`), and what settings a past request was made with (`toConfig`).
  */
 
-import { uploadAsset } from "@/engine/generate";
-import { AUDIO_SIZE } from "@/engine/insert-asset";
-import { ASPECT_RATIO_DIMENSIONS, DEFAULT_RESOLUTION, MODEL_MODES, defaultModelOption, durationsAt, modelOption } from "./config";
+import { fileRef } from "@/lib/jobs";
+import { studioModel } from "@diffusionstudio/dapi";
+import { ASPECT_RATIO_DIMENSIONS, DEFAULT_RESOLUTION, defaultModelOption, durationsAt, modelOption } from "./config";
 
 import type { AssetLibrary } from "@diffusionstudio/assets";
-import type { AssetRef, GenerateRequest, GenerateRequestInput, ModelId, Resolution } from "@diffusionstudio/api-contract";
+import type { StudioModelId, StudioRequest, StudioResolution } from "@diffusionstudio/dapi";
 import type { GenerationOutput } from "@/engine/generate";
 import type { AspectRatio, PromptMode } from "./config";
 import type { GenerationConfig } from "./types";
@@ -21,39 +21,34 @@ import type { GenerationConfig } from "./types";
 const TITLES = {
   IMAGE: "Image generation failed",
   VIDEO: "Video generation failed",
-  VOICE: "Voice generation failed",
-  AUDIO: "Audio generation failed",
 } as const;
 
 /** The default box of a picture or a clip: its aspect ratio at 1080p. */
 const DEFAULT_SIZE = ASPECT_RATIO_DIMENSIONS["16:9"]!;
 
 /**
- * What a request puts on the canvas, read off the request itself — so a past
- * job (`job.request`) is placed the way the prompt that made it was. Text
- * models have nothing to place, and neither have models the API has retired
- * (a past job's `seedream-4.5`): they can't be run again.
+ * What a request puts on the canvas, read off the request itself, so a past
+ * job (`job.request`) is placed the way the prompt that made it was.
+ * Undefined for a tool's, which lands on what it was made from.
  */
-export function outputOf(request: { model: ModelId; count?: number; aspectRatio?: string }): GenerationOutput | undefined {
-  const mode = MODEL_MODES[request.model] as PromptMode | "TEXT" | undefined;
-  if (!mode || mode === "TEXT") return undefined;
+export function outputOf(request: { model: StudioModelId; count?: number; aspectRatio?: string }): GenerationOutput | undefined {
+  const { kind, from } = studioModel(request.model);
+  if (from !== "prompt") return undefined;
 
   return {
-    kind: mode === "IMAGE" ? "image" : mode === "VIDEO" ? "video" : "audio",
+    kind,
     count: request.count ?? 1,
-    size: mode === "VOICE" || mode === "AUDIO"
-      ? { ...AUDIO_SIZE }
-      : ASPECT_RATIO_DIMENSIONS[request.aspectRatio ?? ""] ?? DEFAULT_SIZE,
-    title: TITLES[mode],
+    size: ASPECT_RATIO_DIMENSIONS[request.aspectRatio ?? ""] ?? DEFAULT_SIZE,
+    title: kind === "image" ? TITLES.IMAGE : TITLES.VIDEO,
   };
 }
 
-/** The library assets `ids` name, uploaded for a model to read; ids no longer in the library are dropped. */
-function refs(library: AssetLibrary, ids: (string | undefined)[]): Promise<(AssetRef | undefined)[]> {
-  return Promise.all(ids.map((id) => {
+/** The library assets `ids` name, as a request names them; ids no longer in the library are dropped. */
+function refs(library: AssetLibrary, ids: (string | undefined)[]): ({ path: string } | undefined)[] {
+  return ids.map((id) => {
     const asset = id ? library.get(id) : undefined;
-    return asset ? uploadAsset(library, asset) : undefined;
-  }));
+    return asset && fileRef(library, asset);
+  });
 }
 
 /** `value` when `allowed` has it, else `fallback` when it has that, else its first; undefined without `allowed`. */
@@ -103,37 +98,44 @@ export function createDefaultConfig(mode: PromptMode, prompt = ""): GenerationCo
   return fitToModel({ mode, model: defaultModelOption(mode).id, prompt });
 }
 
-/** The request `config` makes, its library inputs uploaded. Settings the config leaves unset are left out. */
-export async function toRequest(library: AssetLibrary, config: GenerationConfig): Promise<GenerateRequestInput> {
-  const { model, prompt, aspectRatio, count, duration, resolution, voice } = config;
-  const [startFrame, endFrame, ...images] = await refs(library, [
+/** The request `config` makes. Settings the config leaves unset are left out. */
+export function toRequest(library: AssetLibrary, config: GenerationConfig): StudioRequest {
+  const { model, prompt, aspectRatio, count, duration, resolution } = config;
+  const [startFrame, endFrame, ...images] = refs(library, [
     config.startFrameImageId,
     config.endFrameImageId,
     ...(config.imageRefIds ?? []),
   ]);
-  const uploaded = images.filter((ref) => ref !== undefined);
-  const request = { model, prompt, aspectRatio, count, duration, resolution, voice, startFrame, endFrame, images: uploaded.length ? uploaded : undefined };
-  return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as GenerateRequestInput;
+  const referenced = images.filter((ref) => ref !== undefined);
+  const request = {
+    model,
+    prompt,
+    aspectRatio,
+    count,
+    duration,
+    resolution,
+    startFrame,
+    endFrame: startFrame && endFrame,
+    images: referenced.length ? referenced : undefined,
+  };
+  return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as StudioRequest;
 }
 
 /**
  * The prompt box set the way `request` was made — what "Reuse" opens it with.
- * Inputs are left out: the request names them by upload, not by library
+ * Inputs are left out: the request names them by file, not by library
  * asset. Undefined for a request the prompt box does not make (a tool).
  */
-export function toConfig(request: GenerateRequest): GenerationConfig | undefined {
+export function toConfig(request: StudioRequest): GenerationConfig | undefined {
   const option = modelOption(request.model);
-  if (!option || !("prompt" in request) || request.prompt === undefined) return undefined;
-  // The settings a request of the prompt box's models may carry; `fitToModel` checks them.
-  const settings = request as { aspectRatio?: string; count?: number; duration?: number; resolution?: Resolution; voice?: string };
+  if (!option || request.prompt === undefined) return undefined;
   return fitToModel({
     mode: option.mode,
     model: option.id,
     prompt: request.prompt,
-    aspectRatio: settings.aspectRatio as AspectRatio | undefined,
-    count: settings.count,
-    duration: settings.duration,
-    resolution: settings.resolution,
-    voice: settings.voice,
+    aspectRatio: request.aspectRatio as AspectRatio | undefined,
+    count: request.count,
+    duration: request.duration,
+    resolution: request.resolution as StudioResolution | undefined,
   });
 }

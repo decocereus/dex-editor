@@ -5,7 +5,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { present, toCallToolResult } from "./present";
 
 const dir = mkdtempSync(join(tmpdir(), "dapi-present-"));
@@ -92,58 +92,47 @@ describe("toCallToolResult", () => {
 
 describe("present a generation job", () => {
   const job = (id: string, status: string, assets: Array<Record<string, unknown>>) => ({
-    job: { id, status, credits: 4, etaSeconds: 10, etaRemainingSeconds: null, error: null, assets },
+    job: { id, status, usd: 0.04, etaSeconds: 10, etaRemainingSeconds: null, error: null, assets },
     saveTo: null as string | null,
   });
-  const file = (filename: string) => ({ url: `https://files.test/${filename}`, filename, mimeType: "image/png", size: 8 });
+  const file = (filename: string, content = "made") => {
+    const from = join(dir, `made-${filename}`);
+    writeFileSync(from, content);
+    return { from, filename, mimeType: "image/png", size: 8 };
+  };
 
-  it("passes a job still running through as the API has it", async () => {
+  it("passes a job still running through as it is", async () => {
     const running = job("j-running", "running", []);
     expect((await present("job", { id: "j-running" }, running)).output).toEqual(running.job);
   });
 
-  it("downloads a succeeded job's files once, to the output numbered and with the made extension", async () => {
-    const fetch = vi.fn(async (url: string) => new Response(new Uint8Array([url.length])));
-    vi.stubGlobal("fetch", fetch);
-    try {
-      const out = join(dir, "generated", "fox.jpg");
-      const done = { ...job("j-done", "succeeded", [file("red-fox.png"), file("red-fox-2.png")]), saveTo: out };
-      const first = await present("job", { id: "j-done" }, done);
-      const again = await present("job", { id: "j-done" }, done);
-      const assets = (first.output as { assets: Array<Record<string, unknown>> }).assets;
-      expect(assets.map((asset) => asset.path)).toEqual([join(dir, "generated", "fox-1.png"), join(dir, "generated", "fox-2.png")]);
-      expect(assets[0]).not.toHaveProperty("url");
-      expect(assets[0]).toMatchObject({ filename: "red-fox.png", mimeType: "image/png" });
-      expect(again.output).toEqual(first.output);
-      expect(fetch).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  it("copies a succeeded job's files once, to the output numbered and with the made extension", async () => {
+    const out = join(dir, "generated", "fox.jpg");
+    const done = { ...job("j-done", "succeeded", [file("red-fox.png"), file("red-fox-2.png")]), saveTo: out };
+    const first = await present("job", { id: "j-done" }, done);
+    const assets = (first.output as { assets: Array<Record<string, unknown>> }).assets;
+    expect(assets.map((asset) => asset.path)).toEqual([join(dir, "generated", "fox-1.png"), join(dir, "generated", "fox-2.png")]);
+    expect(assets[0]).not.toHaveProperty("from");
+    expect(assets[0]).toMatchObject({ filename: "red-fox.png", mimeType: "image/png" });
+    expect(readFileSync(join(dir, "generated", "fox-1.png"), "utf8")).toBe("made");
+    writeFileSync(join(dir, "generated", "fox-1.png"), "edited since");
+    expect((await present("job", { id: "j-done" }, done)).output).toEqual(first.output);
+    expect(readFileSync(join(dir, "generated", "fox-1.png"), "utf8")).toBe("edited since");
   });
 
   it("writes a single file at the output, over a file already there", async () => {
-    vi.stubGlobal("fetch", async () => new Response("new"));
-    try {
-      const out = join(dir, "single.png");
-      writeFileSync(out, "old");
-      const presented = await present("job", { id: "j-one" }, { ...job("j-one", "succeeded", [file("x.png")]), saveTo: out });
-      expect((presented.output as { assets: Array<{ path: string }> }).assets[0]!.path).toBe(out);
-      expect(readFileSync(out, "utf8")).toBe("new");
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const out = join(dir, "single.png");
+    writeFileSync(out, "old");
+    const presented = await present("job", { id: "j-one" }, { ...job("j-one", "succeeded", [file("x.png", "new")]), saveTo: out });
+    expect((presented.output as { assets: Array<{ path: string }> }).assets[0]!.path).toBe(out);
+    expect(readFileSync(out, "utf8")).toBe("new");
   });
 
   it("saves into a directory of the job's own under the temp dir when no directory is given", async () => {
-    vi.stubGlobal("fetch", async () => new Response(new Uint8Array([1])));
-    try {
-      const presented = await present("generate", { model: "flux-2-klein" }, job("j-temp", "succeeded", [file("a.png")]));
-      const path = (presented.output as { assets: Array<{ path: string }> }).assets[0]!.path;
-      expect(path).toMatch(/dapi-generate-j-temp[\\/]a\.png$/);
-      rmSync(dirname(path), { recursive: true, force: true });
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const presented = await present("generate", { model: "flux-2-klein" }, job("j-temp", "succeeded", [file("a.png")]));
+    const path = (presented.output as { assets: Array<{ path: string }> }).assets[0]!.path;
+    expect(path).toMatch(/dapi-generate-j-temp[\\/]a\.png$/);
+    rmSync(dirname(path), { recursive: true, force: true });
   });
 
   it("leaves files the renderer saved into the library as they are", async () => {

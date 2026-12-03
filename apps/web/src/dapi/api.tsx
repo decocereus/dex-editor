@@ -14,6 +14,7 @@ import { useFullscreenState } from "@/hooks/use-fullscreen-state";
 import { assert } from "@/utils/common";
 import { toolBridge } from "./bridge";
 import { handlers } from "./handlers";
+import { recover } from "@/engine/generate";
 import { editorSession, requireEditorSession, setEditorSession } from "./session";
 
 import type { JSX, Accessor } from "solid-js";
@@ -69,6 +70,8 @@ export function EditorApiProvider(props: { children: JSX.Element }) {
 
     setEditorSession({ world, project, engine });
     onCleanup(() => setEditorSession(null));
+    // Not worth a word to the user: the jobs are asked for again when the project is next opened.
+    void recover(world, project.dir()).catch((error) => console.error("[generate] recover:", error));
   });
 
   return (

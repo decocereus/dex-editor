@@ -5,7 +5,7 @@
 export { generateCaptions } from './captions';
 export { topMedia } from './media';
 export { findPlacement, PLACEMENT_GAP } from './placement';
-export { generate, transform, uploadAsset } from './run';
+export { generate, recover, transform } from './run';
 export { trackPlaceholder } from './placeholder';
 
 export type { MediaPaintType, NodeMedia } from './media';

@@ -13,6 +13,7 @@ import { DapiServer } from "./dapi/server";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
 import { applyMcp, healMcpRegistrations, mcpStatus } from "./mcp-install";
+import { startStudio } from "./studio";
 import { transcribeWav } from "./transcribe";
 import { setupAppMenu } from "./menu";
 import { clipboardPaths } from "./clipboard";
@@ -372,6 +373,7 @@ if (squirrelLaunch) {
     return { png: new Uint8Array(png.buffer, png.byteOffset, png.byteLength), width, height };
   });
   mainBridge.handle(MAIN_CHANNELS.CLIPBOARD_PATHS, () => clipboardPaths());
+  startStudio(mainBridge, () => mainWindow);
   mainBridge.handle(MAIN_CHANNELS.TRANSCRIBE, ({ wav }) => transcribeWav(wav));
   mainBridge.handle(MAIN_CHANNELS.LOGS_GET, () => logBuffer);
   mainBridge.handle(MAIN_CHANNELS.AGENT_CHAT_ENDPOINT, () => agentChatEndpoint());

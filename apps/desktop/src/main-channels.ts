@@ -9,7 +9,7 @@
 //
 // Tool calls from the MCP server use their own wire (DAPI_WIRE in
 // @diffusionstudio/dapi), in the other direction: main asks, the renderer answers.
-import type { LogEntry, ScreenshotResult, TranscriptSegment } from "@diffusionstudio/dapi";
+import type { LogEntry, ScreenshotResult, StudioEstimate, StudioJob, StudioRequest, TranscriptSegment } from "@diffusionstudio/dapi";
 import type { SourceEdit, WriteResult } from "./edit-types";
 import type { AgentId } from "./mcp-config";
 import type { EditorId, EditorInfo } from "./editors";
@@ -48,6 +48,12 @@ export const MAIN_CHANNELS = {
   FILE_WRITE_CLOSE: "file:write-close",
   FILE_WRITE_ABORT: "file:write-abort",
   TRANSCRIBE: "transcribe",
+  STUDIO_START: "studio:start",
+  STUDIO_ESTIMATE: "studio:estimate",
+  STUDIO_GET: "studio:get",
+  STUDIO_CANCEL: "studio:cancel",
+  STUDIO_CLAIM: "studio:claim",
+  STUDIO_UNCLAIMED: "studio:unclaimed",
   LOGS_GET: "logs:get",
   PROJECTS_PICK_FOLDER: "projects:pick-folder",
   PROJECTS_GET: "projects:get",
@@ -215,6 +221,16 @@ export type MainRequestMap = {
   };
   // Speech to text on this machine; `wav` is 16 kHz mono PCM.
   [MAIN_CHANNELS.TRANSCRIBE]: { request: { wav: Uint8Array }; response: TranscriptSegment[] };
+  // Generation jobs (see studio/): file paths in a request are absolute.
+  [MAIN_CHANNELS.STUDIO_START]: {
+    request: { id: string; request: StudioRequest; maxUsd?: number; agent?: boolean; projectDir?: string };
+    response: StudioJob;
+  };
+  [MAIN_CHANNELS.STUDIO_ESTIMATE]: { request: { request: StudioRequest }; response: StudioEstimate };
+  [MAIN_CHANNELS.STUDIO_GET]: { request: { id: string }; response: StudioJob };
+  [MAIN_CHANNELS.STUDIO_CANCEL]: { request: { id: string }; response: StudioJob };
+  [MAIN_CHANNELS.STUDIO_CLAIM]: { request: { id: string }; response: void };
+  [MAIN_CHANNELS.STUDIO_UNCLAIMED]: { request: { projectDir: string }; response: StudioJob[] };
   [MAIN_CHANNELS.FILE_WRITE_CHUNK]: {
     request: { id: string; data: Uint8Array; position: number };
     response: void;

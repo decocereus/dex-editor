@@ -40,6 +40,27 @@ export {
   samRequest,
 } from "./local";
 export type { LocalModelId, LocalRequest, SamDetails, SamRequest } from "./local";
+export {
+  STUDIO_JOB_PREFIX,
+  STUDIO_MODELS,
+  STUDIO_MODEL_IDS,
+  isPaid,
+  isStudioJobId,
+  isStudioModel,
+  studioModel,
+  studioRequest,
+} from "./studio";
+export type {
+  StudioAspectRatio,
+  StudioEstimate,
+  StudioFile,
+  StudioJob,
+  StudioModel,
+  StudioModelId,
+  StudioProvider,
+  StudioRequest,
+  StudioResolution,
+} from "./studio";
 
 // Named request and result types, for handlers that spell out their
 // signature. Each is the parsed (output) side of the tool's schema.
@@ -90,6 +111,6 @@ export type MediaListenResult = ToolResult<"listen">;
 export type GenerateRequest = ToolArgs<"generate">;
 export type GenerationResult = ToolResult<"job">;
 export type GenerationJob = ToolOutput<"job">;
-export type GenerationEstimate = Extract<ToolResult<"generate">, { credits: number }>;
+export type GenerationEstimate = Extract<ToolResult<"generate">, { usd: number; etaSeconds: number; job?: never }>;
 export type JobRequest = ToolArgs<"job">;
 export type FontsRequest = ToolArgs<"fonts">;

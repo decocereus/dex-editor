@@ -2,6 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+// Compiles the macOS native code.
+//
+// The media helper (src/native/dex_media.swift) goes to dist/dex-media. It uses
+// the macOS 26 SDK; a machine without one builds the app without the helper.
+//
 // Compiles the macOS corner-radius addon (src/native/corner_radius.m) into
 // dist/corner_radius.node. Node-API is ABI-stable, so a plain clang build
 // works across Electron versions; node_api symbols resolve from the Electron
@@ -36,3 +41,18 @@ execFileSync(
   ],
   { stdio: 'inherit' },
 );
+
+try {
+  execFileSync(
+    'xcrun',
+    [
+      '--sdk', 'macosx', 'swiftc', '-O', '-swift-version', '5',
+      '-target', 'arm64-apple-macos26.0',
+      join(root, 'src', 'native', 'dex_media.swift'),
+      '-o', join(root, 'dist', 'dex-media'),
+    ],
+    { stdio: 'inherit' },
+  );
+} catch {
+  console.warn('build-native: dex-media was not built; upscaling and background removal need Xcode 26.');
+}

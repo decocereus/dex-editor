@@ -8,11 +8,12 @@ import { useCommand, useCommands } from "@/context/commands";
 import { useGenerate } from "@/components/genai/use-generate";
 import { useGenerationRecords } from "@/components/genai/use-generation-records";
 import { useMediaSelection } from "@/components/genai/selection";
+import { priceOf } from "@/components/genai/use-estimate";
 import {
   ActionBar,
   ActionBarCancel,
   ActionBarConfirm,
-  ActionBarCredits,
+  ActionBarPrice,
   ActionBarTarget,
 } from "@/components/canvas/action-bar";
 
@@ -42,10 +43,16 @@ function RerunBar() {
   // The node whose job `firstJob` is, once that is fetched.
   const generated = createMemo(() => media().find((entry) => entry.asset?.job !== undefined)?.node);
 
+  /** What running it again costs; undefined while that isn't known. */
+  const price = () => {
+    const job = firstJob();
+    return job && priceOf(job.request);
+  };
+
   const confirm = () => {
     const job = firstJob();
     if (!job) return;
-    rerun(job.request);
+    void rerun(job.request, price());
     close();
   };
 
@@ -56,10 +63,10 @@ function RerunBar() {
         verb="Rerun"
         empty="Select a generated image or video"
       />
-      <ActionBarCredits credits={firstJob()?.credits} />
+      <ActionBarPrice usd={price()} />
       <Separator orientation="vertical" class="min-h-5" />
       <ActionBarCancel onCancel={close} />
-      <ActionBarConfirm disabled={!firstJob()} onConfirm={confirm} hint="Rerun" />
+      <ActionBarConfirm disabled={price() === undefined} onConfirm={confirm} hint="Rerun" />
     </ActionBar>
   );
 }

@@ -13,12 +13,7 @@
 
 ## Captioning a scene
 
-To caption what a scene plays — every voice in it, as mixed — transcribe the scene itself: pass `{ "scene": "<scene id>" }` as the `universal-3.5-pro` model's `audio` to [`generate`](../tools/generate.md), save the transcript into the library, and mount it.
-
-```bash
-diffusion generate universal-3.5-pro '{"audio":{"scene":"talk"}}' -o transcripts/talk.json
-diffusion job <id>    # until its status is succeeded
-```
+To caption what a scene plays, transcribe its recording with [`transcribe`](../tools/transcribe.md), save the transcript into the project, and mount it. The app's own Captions button does the same for the scene's whole mix.
 
 ```tsx
 <scene id="talk" name="Talk" width={1920} height={1080}>
@@ -27,7 +22,7 @@ diffusion job <id>    # until its status is succeeded
 </scene>
 ```
 
-The scene's audible mix is rendered from its start to its end (the workarea is ignored), so the transcript's times are scene times and the `<captions>` lines up untrimmed — no `start` or `sourceIn` needed. Transcribe again after the edit changes what is heard or when (a cut, a moved clip, a muted track): the transcript is a snapshot of the mix, not a live view of it. A single recording rather than the whole scene takes `{ "path": … }` instead, and a transcript of a clip that starts later in the scene needs the clip's timing (see [Trimming](#trimming)).
+A transcript's times are those of the recording. One that is trimmed, or starts later in the scene, needs the clip's timing (see [Trimming](#trimming)).
 
 ## Props
 

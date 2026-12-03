@@ -4,95 +4,59 @@
 
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createStore } from "solid-js/store";
-import { api } from "@/lib/api";
+import { isPaid } from "@diffusionstudio/dapi";
+import { estimateJob } from "@/lib/jobs";
 
-import type { GenerateRequestInput, ModelId, ModelInfo } from "@diffusionstudio/api-contract";
-import type { GenerationConfig } from "./types";
-
-/**
- * The request `config` is priced by, or undefined when it can't be priced.
- * Only a voice is priced by its text (per 1k characters); every other model
- * by its settings alone, so it is priced with a stand-in prompt — before one
- * is typed, and without pricing it again on every key. Library inputs
- * (references, frames) don't change a price and are left out: pricing them
- * would mean uploading them first.
- */
-function estimateRequest(config: GenerationConfig): GenerateRequestInput | undefined {
-  const { mode, model, aspectRatio, count, duration, resolution, voice } = config;
-  const prompt = mode === "VOICE" ? config.prompt.trim() : "-";
-  if (!prompt) return undefined;
-  const request = { model, prompt, aspectRatio, count, duration, resolution, voice };
-  return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as GenerateRequestInput;
-}
+import type { StudioRequest } from "@diffusionstudio/dapi";
 
 /** Prices by request, for the session: the pickers ask for the same few over and over. */
 const [prices, setPrices] = createStore<Record<string, number>>({});
-const pending = new Set<string>();
+const pending = new Map<string, Promise<number>>();
 
-/**
- * What generating with `config` costs, in credits; undefined until the API
- * has priced it, and when it can't. Reactive: the first read asks the API
- * (reads in the same tick go as one batch), and the price fills in when it
- * is back. A request the API couldn't price is asked again on a later read.
- */
-export function priceOf(config: GenerationConfig): number | undefined {
-  const request = estimateRequest(config);
-  if (!request) return undefined;
-  const key = JSON.stringify(request);
-  const credits = prices[key];
-  if (credits === undefined && !pending.has(key)) {
-    pending.add(key);
-    api.estimate
-      .query(request)
-      .then((estimate) => setPrices(key, estimate.credits))
-      .catch(() => { })
-      .finally(() => pending.delete(key));
+/** A request as it is priced on screen: by its settings, before a prompt is typed and not again on every key. */
+const priced = (request: StudioRequest): StudioRequest => (request.prompt === undefined ? request : { ...request, prompt: "-" });
+
+function ask(key: string, request: StudioRequest): Promise<number> {
+  let asked = pending.get(key);
+  if (!asked) {
+    asked = estimateJob(request).then(({ usd }) => usd).finally(() => pending.delete(key));
+    pending.set(key, asked);
   }
-  return credits;
+  return asked;
 }
 
-/** The API's price list, fetched once a session. */
-const [catalog, setCatalog] = createSignal<ModelInfo[]>();
-let catalogRequested = false;
-
 /**
- * What running `model` costs, in credits, from its rate on the price list:
- * for a model priced by the length of its input, over `seconds` of it. Rounded
- * up to at least the model's minimum, as the API charges. For the tools, whose price needs no
- * request: the request would need the media uploaded first. Undefined until
- * the price list is in, and for a model priced by something else.
+ * What `request` costs, in dollars: 0 for a free model, undefined until it has
+ * been priced and when it can't be. Reactive: the first read asks, and the
+ * price fills in when it is back. One that failed is asked again on a later read.
  */
-export function chargeOf(model: ModelId, seconds?: number): number | undefined {
-  if (!catalogRequested) {
-    catalogRequested = true;
-    api.models.list.query().then(setCatalog, () => (catalogRequested = false));
+export function priceOf(request: StudioRequest): number | undefined {
+  if (!isPaid(request.model)) return 0;
+  const key = JSON.stringify(priced(request));
+  const usd = prices[key];
+  if (usd === undefined && !pending.has(key)) {
+    void ask(key, priced(request)).then((price) => setPrices(key, price), () => {});
   }
-
-  const pricing = catalog()?.find((info) => info.id === model)?.pricing;
-
-  if (!pricing) {
-    return undefined;
-  }
-
-  const quantity = {
-    "flat": 1,
-    "image": 1,
-    "second": seconds,
-    "input-second": seconds,
-    "minute": seconds === undefined ? undefined : seconds / 60,
-    "input-minute": seconds === undefined ? undefined : seconds / 60,
-  }[pricing.unit as string];
-
-  if (quantity) {
-    return Math.max(pricing.minimum ?? 1, Math.ceil(quantity * pricing.credits));
-  }
-
-  return undefined;
+  return usd;
 }
 
-/** A price the way a tooltip states it: "This will cost 38 credits". */
-export const formatCost = (credits: number) =>
-  `This will cost ${credits.toLocaleString()} ${credits === 1 ? "credit" : "credits"}`;
+/**
+ * What `request` costs with its prompt, and whether that is the price on
+ * screen. A price that is not goes on screen, to be agreed to.
+ */
+export async function settlePrice(request: StudioRequest): Promise<{ usd: number; shown: boolean }> {
+  if (!isPaid(request.model)) return { usd: 0, shown: true };
+  const key = JSON.stringify(priced(request));
+  const { usd } = await estimateJob(request);
+  const shown = prices[key] !== undefined && usd <= prices[key] + 0.005;
+  if (!shown) setPrices(key, usd);
+  return { usd, shown };
+}
+
+export const formatUsd = (usd: number): string => `$${usd.toFixed(usd > 0 && usd < 0.1 ? 3 : 2)}`;
+
+/** A price the way a tooltip states it: "This will cost $0.45". */
+export const formatCost = (usd: number): string => (usd > 0 ? `This will cost ${formatUsd(usd)}` : "No charge");
 
 /** `value`, once it has held still for `ms`: typing is not priced per key. */
 export function useDebounced<T>(value: Accessor<T>, ms = 300): Accessor<T> {
